@@ -1,0 +1,3 @@
+# Outils de la chaîne Rojo (installés avec `rokit install`)
+[tools]
+rojo = "rojo-rbx/rojo@7.4.4"

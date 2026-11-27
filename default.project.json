@@ -1,0 +1,57 @@
+{
+  "name": "JumpSimulator",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "Config": {
+        "$path": "src/ReplicatedStorage/Config.lua"
+      },
+      "Shared": {
+        "$path": "src/ReplicatedStorage/Shared"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "JumpCompleted": { "$className": "RemoteEvent" },
+        "JumpRewarded": { "$className": "RemoteEvent" },
+        "StatsUpdated": { "$className": "RemoteEvent" },
+        "LevelUp": { "$className": "RemoteEvent" },
+        "BuyUpgrade": { "$className": "RemoteFunction" },
+        "ShopPurchase": { "$className": "RemoteEvent" },
+        "ShopResult": { "$className": "RemoteEvent" },
+        "ChallengesUpdated": { "$className": "RemoteEvent" },
+        "ChallengeCompleted": { "$className": "RemoteEvent" },
+        "LeaderboardUpdated": { "$className": "RemoteEvent" },
+        "ClaimDaily": { "$className": "RemoteFunction" },
+        "Rebirth": { "$className": "RemoteFunction" },
+        "CoinCollected": { "$className": "RemoteEvent" }
+      }
+    },
+
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/ServerScriptService"
+      }
+    },
+
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/StarterPlayerScripts"
+        }
+      }
+    },
+
+    "StarterGui": {
+      "HUD": {
+        "$path": "src/StarterGui/HUD"
+      }
+    },
+
+    "Workspace": {
+      "$properties": {
+        "Gravity": 196.2
+      }
+    }
+  }
+}
