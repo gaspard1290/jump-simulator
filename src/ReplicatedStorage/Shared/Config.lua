@@ -190,6 +190,183 @@ Config.Cosmetics = {
 	},
 }
 
+-- AURAS : effet lumineux autour du personnage, vu par TOUS les joueurs
+-- (créé par le serveur, voir Modules/Auras.lua). Aucun effet de jeu.
+--   RequiredLevel : débloquée gratuitement en atteignant ce niveau
+--                   (on garde le plus haut niveau atteint : une
+--                   renaissance ne fait pas perdre ses auras)
+--   Cost          : aura de boutique, achetée une fois avec les pièces
+-- Quand une nouvelle aura de niveau se débloque, elle est équipée
+-- automatiquement (sauf si le joueur porte une aura achetée).
+-- Texture : "Fire", "Sparkle" ou "Smoke" (textures fournies par Roblox).
+Config.Auras = {
+	{
+		Id = "AuraBreeze",
+		Name = "Brise",
+		Icon = "🍃",
+		Description = "Débloquée au niveau 3",
+		RequiredLevel = 3,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(220, 255, 230), Color3.fromRGB(120, 230, 150) },
+		Rate = 14,
+		Size = 0.45,
+		Rise = 2,
+		Light = 0,
+	},
+	{
+		Id = "AuraFire",
+		Name = "Feu",
+		Icon = "🔥",
+		Description = "Débloquée au niveau 5",
+		RequiredLevel = 5,
+		Texture = "Fire",
+		Colors = { Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 110, 20), Color3.fromRGB(180, 20, 10) },
+		Rate = 35,
+		Size = 1.1,
+		Rise = 6,
+		Light = 8,
+	},
+	{
+		Id = "AuraFrost",
+		Name = "Givre",
+		Icon = "❄️",
+		Description = "Débloquée au niveau 8",
+		RequiredLevel = 8,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(140, 220, 255), Color3.fromRGB(60, 130, 255) },
+		Rate = 30,
+		Size = 0.7,
+		Rise = -1.5,
+		Light = 7,
+	},
+	{
+		Id = "AuraCosmic",
+		Name = "Cosmique",
+		Icon = "🌌",
+		Description = "Débloquée au niveau 10",
+		RequiredLevel = 10,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 130, 240), Color3.fromRGB(150, 80, 255), Color3.fromRGB(50, 60, 200) },
+		Rate = 40,
+		Size = 0.9,
+		Rise = 1,
+		Spin = 180,
+		Light = 10,
+	},
+	{
+		Id = "AuraStorm",
+		Name = "Tempête",
+		Icon = "⚡",
+		Description = "Débloquée au niveau 14",
+		RequiredLevel = 14,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 160), Color3.fromRGB(120, 200, 255) },
+		Rate = 60,
+		Size = 0.6,
+		Rise = 8,
+		Light = 12,
+		Smoke = Color3.fromRGB(70, 80, 110),
+	},
+	{
+		Id = "AuraDivine",
+		Name = "Divine",
+		Icon = "👑",
+		Description = "Débloquée au niveau 20",
+		RequiredLevel = 20,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 170, 40) },
+		Rate = 55,
+		Size = 1,
+		Rise = 4,
+		Spin = 90,
+		Light = 14,
+	},
+	{
+		Id = "AuraShadow",
+		Name = "Ombre",
+		Icon = "🌑",
+		Description = "Aura de boutique",
+		Cost = 120_000,
+		Texture = "Smoke",
+		Colors = { Color3.fromRGB(90, 40, 140), Color3.fromRGB(20, 10, 30) },
+		Rate = 20,
+		Size = 1.6,
+		Rise = 2,
+		Light = 0,
+	},
+	{
+		Id = "AuraRainbow",
+		Name = "Prisme",
+		Icon = "🌈",
+		Description = "Aura de boutique",
+		Cost = 400_000,
+		Texture = "Sparkle",
+		Colors = {
+			Color3.fromRGB(255, 70, 70),
+			Color3.fromRGB(255, 200, 60),
+			Color3.fromRGB(90, 230, 110),
+			Color3.fromRGB(70, 170, 255),
+			Color3.fromRGB(190, 90, 255),
+		},
+		Rate = 50,
+		Size = 0.8,
+		Rise = 3,
+		Spin = 120,
+		Light = 9,
+	},
+}
+
+---------------------------------------------------------------------
+-- PARCOURS DE GÉANTS (zones où il faut une taille minimale)
+---------------------------------------------------------------------
+
+-- Au sud-est de la map : des blocs en hauteur séparés par de grands
+-- vides. Le vide est calculé à partir de la physique du saut (vitesse
+-- de marche × temps en l'air, + la largeur du corps) au niveau requis :
+-- un joueur plus petit ne peut physiquement pas le franchir.
+-- En plus, une barrière à l'entrée ne laisse passer que les joueurs
+-- assez grands (le client la rend traversable, voir SizeGates.client.lua).
+-- Au bout : un coffre qui donne RewardMinutes de revenu estimé
+-- (une fois toutes les RewardCooldown secondes).
+Config.SizeCourses = {
+	Direction = Vector3.new(1, 0, 1).Unit, -- sud-est
+	Distance = 85, -- distance hub -> barrière d'entrée (l'escalier est avant)
+	Spacing = 30, -- écart entre deux parcours côte à côte
+	Height = 24, -- hauteur des blocs (au-dessus du sol)
+	-- Fraction du saut maximum au niveau requis (1 = il faut un saut
+	-- parfait, 0.9 = 10 % de marge pour que ce soit faisable).
+	GapFactor = 0.9,
+	Courses = {
+		{
+			Name = "Petit Gap",
+			RequiredLevel = 4, -- taille x1.45
+			Blocks = 4,
+			BlockSize = 10,
+			RewardMinutes = 3,
+			RewardCooldown = 180,
+			Color = Color3.fromRGB(110, 220, 90),
+		},
+		{
+			Name = "Grand Gap",
+			RequiredLevel = 11, -- taille x2.50
+			Blocks = 3,
+			BlockSize = 13,
+			RewardMinutes = 5,
+			RewardCooldown = 180,
+			Color = Color3.fromRGB(255, 150, 40),
+		},
+		{
+			Name = "Gouffre des Titans",
+			RequiredLevel = 17, -- taille x3.40
+			Blocks = 2,
+			BlockSize = 16,
+			RewardMinutes = 8,
+			RewardCooldown = 180,
+			Color = Color3.fromRGB(190, 90, 255),
+		},
+	},
+}
+
 ---------------------------------------------------------------------
 -- PIÈCES À RAMASSER (cible de l'Aimant)
 ---------------------------------------------------------------------
@@ -348,6 +525,41 @@ Config.Sounds = {
 	Space = "", -- nappe spatiale (zone Cosmos)
 	Crystal = "", -- carillon mystique (zone secrète)
 	Rain = "", -- pluie (joué côté client quand il pleut)
+}
+
+---------------------------------------------------------------------
+-- EFFETS SONORES DU JEU (joués par GameSounds.client.lua)
+---------------------------------------------------------------------
+
+-- Par défaut on utilise des sons "rbxasset://" : ils sont livrés avec
+-- le client Roblox lui-même, donc ils marchent dans tous les jeux sans
+-- rien importer ni risquer un son privé/supprimé.
+-- Pour un son plus joli, colle un ID de la Toolbox ("rbxassetid://...").
+--   Speed  = vitesse de lecture (1 = normal, 2 = une octave plus aigu)
+--   Volume = 0 à 1 (environ)
+Config.SFX = {
+	Jump = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.35, Speed = 1.15 },
+	PadLaunch = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.7, Speed = 0.7 },
+	Coin = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.3, Speed = 1.7 },
+	Pickup = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Speed = 2.1 },
+	Purchase = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.45, Speed = 1.2 },
+	Error = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.35, Speed = 0.55 },
+	-- Level up : si Id est vide, on joue une petite fanfare de 4 notes
+	-- (le ping ci-dessus à 4 hauteurs : do-mi-sol-do).
+	LevelUp = { Id = "", Volume = 0.55, Speed = 1 },
+	FanfareNote = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.5, Speed = 1 },
+	FanfareSpeeds = { 1, 1.26, 1.5, 2 },
+	-- Récompense au bout d'un parcours de géant
+	Chest = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.9 },
+}
+
+-- Musique de fond (boucle, non positionnelle). Roblox ne livre AUCUNE
+-- musique avec le client : colle ici un ID de musique de la Toolbox
+-- (Toolbox > Audio > Musique, filtre créateur "Roblox" = libre de droits
+-- pour tous les jeux). Vide = pas de musique. Touche M pour couper.
+Config.Music = {
+	Id = "",
+	Volume = 0.25,
 }
 
 ---------------------------------------------------------------------
@@ -612,6 +824,30 @@ function Config.GetCosmetic(id: string)
 		end
 	end
 	return nil
+end
+
+-- Aura par Id (nil si inconnue).
+function Config.GetAura(id: string)
+	for _, aura in Config.Auras do
+		if aura.Id == id then
+			return aura
+		end
+	end
+	return nil
+end
+
+-- Distance horizontale max d'un saut sur le plat, sans amélioration :
+-- vitesse de marche × temps en l'air (2 × JumpPower / gravité),
+-- + la largeur du corps (on décolle du bord et on atterrit du bout du pied).
+function Config.GetJumpReach(level: number): number
+	local gravity = 196.2
+	local airTime = 2 * Config.GetJumpPower(level, 0) / gravity
+	return Config.GetWalkSpeed(level, 0) * airTime + Config.GetScaleForLevel(level)
+end
+
+-- Vide entre deux blocs d'un parcours de géant (bord à bord, en studs).
+function Config.GetCourseGap(course): number
+	return Config.GetJumpReach(course.RequiredLevel) * Config.SizeCourses.GapFactor
 end
 
 -- Formate un grand nombre : 1234567 -> "1.23M"

@@ -8,6 +8,7 @@
 	  ⚡ Vitesse    niveaux 1-2   (WalkSpeed)
 	  🧲 Aimant     niveaux 1-3   (rayon de ramassage des pièces)
 	  ✨ Cosmétiques              (traînées, Config.Cosmetics)
+	  🌟 Auras                    (Config.Auras : de niveau ou à acheter)
 
 	Chaque niveau d'amélioration est une carte (8 en tout) : déjà acheté,
 	prochain achat possible, ou verrouillé tant que le précédent n'est
@@ -43,6 +44,7 @@ local TAB_COLORS = {
 	Speed = Color3.fromRGB(255, 170, 40),
 	Magnet = Color3.fromRGB(240, 80, 110),
 	Cosmetics = Color3.fromRGB(170, 100, 255),
+	Auras = Color3.fromRGB(60, 200, 230),
 }
 
 -- Texte de l'effet d'un niveau : "Saut x1.20" / "Rayon 25 studs"
@@ -94,6 +96,27 @@ local function buildTabs()
 		})
 	end
 	table.insert(tabs, { Id = "Cosmetics", Title = "✨ Cosmétiques", Subtitle = "Traînées : purement visuel", Items = cosmetics })
+
+	local auras = {}
+	for _, aura in Config.Auras do
+		table.insert(auras, {
+			Key = aura.Id,
+			Kind = "Aura",
+			Id = aura.Id,
+			Icon = aura.Icon,
+			Name = aura.Name,
+			Cost = aura.Cost or 0,
+			RequiredLevel = aura.RequiredLevel,
+			Description = aura.Description,
+			Colors = aura.Colors,
+		})
+	end
+	table.insert(tabs, {
+		Id = "Auras",
+		Title = "🌟 Auras",
+		Subtitle = "Vues par tous les joueurs. Gratuites en montant de niveau, ou à acheter",
+		Items = auras,
+	})
 	return tabs
 end
 
@@ -415,6 +438,23 @@ function ShopMenu:_cardState(item)
 			return "ÉQUIPER", C.Blue, false
 		end
 		return price, coins >= item.Cost and C.Green or C.Grey, false
+	elseif item.Kind == "Aura" then
+		local unlocked
+		if item.RequiredLevel then
+			unlocked = (stats.MaxLevel or stats.Level or 1) >= item.RequiredLevel
+		else
+			unlocked = stats.OwnedAuras and stats.OwnedAuras[item.Id]
+		end
+		if unlocked then
+			if stats.EquippedAura == item.Id then
+				return "✔ ÉQUIPÉE (retirer)", C.Purple, false
+			end
+			return "ÉQUIPER", C.Blue, false
+		end
+		if item.RequiredLevel then
+			return "🔒 Niveau " .. item.RequiredLevel, Color3.fromRGB(70, 72, 90), true
+		end
+		return price, coins >= item.Cost and C.Green or C.Grey, false
 	end
 	return "?", C.Grey, true
 end
@@ -445,6 +485,11 @@ function ShopMenu:_canAffordSomething(): boolean
 	end
 	for _, item in Config.Cosmetics do
 		if not (stats.OwnedTrails and stats.OwnedTrails[item.Id]) and stats.Coins >= item.Cost then
+			return true
+		end
+	end
+	for _, aura in Config.Auras do
+		if aura.Cost and not (stats.OwnedAuras and stats.OwnedAuras[aura.Id]) and stats.Coins >= aura.Cost then
 			return true
 		end
 	end

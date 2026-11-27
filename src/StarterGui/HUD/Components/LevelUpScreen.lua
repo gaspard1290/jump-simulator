@@ -15,7 +15,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local UIKit = require(script.Parent.UIKit)
@@ -28,7 +27,6 @@ LevelUpScreen.__index = LevelUpScreen
 
 local CONFETTI_COUNT = 90
 local DISPLAY_TIME = 3.2
-local LEVEL_UP_SOUND_ID = ""
 
 function LevelUpScreen.new()
 	local self = setmetatable({}, LevelUpScreen)
@@ -44,11 +42,8 @@ function LevelUpScreen.new()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 
-	-- Son de victoire optionnel : mets un ID audio de la Toolbox dans
-	-- LEVEL_UP_SOUND_ID (ex : "rbxassetid://123456") pour l'activer.
-	if LEVEL_UP_SOUND_ID ~= "" then
-		self.sound = create("Sound", { SoundId = LEVEL_UP_SOUND_ID, Volume = 0.6, Parent = SoundService })
-	end
+	-- La fanfare du level up est jouée par GameSounds.client.lua
+	-- (réglable dans Config.SFX.LevelUp).
 	return self
 end
 
@@ -73,10 +68,6 @@ function LevelUpScreen:_next()
 end
 
 function LevelUpScreen:_show(level: number, scale: number)
-	if self.sound then
-		self.sound:Play()
-	end
-
 	local root = create("Frame", {
 		Name = "LevelUp",
 		Size = UDim2.fromScale(1, 1),

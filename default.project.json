@@ -24,7 +24,9 @@
         "LeaderboardUpdated": { "$className": "RemoteEvent" },
         "ClaimDaily": { "$className": "RemoteFunction" },
         "Rebirth": { "$className": "RemoteFunction" },
-        "CoinCollected": { "$className": "RemoteEvent" }
+        "CoinCollected": { "$className": "RemoteEvent" },
+        "AuraUnlocked": { "$className": "RemoteEvent" },
+        "SizeCourseReward": { "$className": "RemoteEvent" }
       }
     },
 

@@ -9,12 +9,15 @@
 	      → PlayerData.BuyUpgrade achète le niveau suivant
 	  - Cosmétiques (Config.Cosmetics : traînées)
 	      → achat unique, puis équiper / retirer gratuitement
+	  - Auras (Config.Auras, voir Auras.lua)
+	      → de niveau (gratuites) ou de boutique (achat unique)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local PlayerData = require(script.Parent.PlayerData)
+local Auras = require(script.Parent.Auras)
 
 local Shop = {}
 
@@ -113,7 +116,15 @@ function Shop.Purchase(player: Player, itemId: any): (boolean, string)
 		return false, message
 	end
 
-	-- 2) Cosmétique
+	-- 2) Aura
+	local aura = Config.GetAura(itemId)
+	if aura then
+		local ok, message = Auras.Use(player, aura)
+		hooks.pushStats(player)
+		return ok, message
+	end
+
+	-- 3) Cosmétique
 	local item = Config.GetCosmetic(itemId)
 	if not item then
 		return false, "Objet inconnu"

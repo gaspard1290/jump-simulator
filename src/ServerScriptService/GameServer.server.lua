@@ -30,6 +30,8 @@ local DailyChallenges = require(script.Parent.Modules.DailyChallenges)
 local Leaderboard = require(script.Parent.Modules.Leaderboard)
 local JumpEffects = require(script.Parent.Modules.JumpEffects)
 local CoinSpawner = require(script.Parent.Modules.CoinSpawner)
+local Auras = require(script.Parent.Modules.Auras)
+local SizeCourseRewards = require(script.Parent.Modules.SizeCourseRewards)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local JumpCompleted: RemoteEvent = Remotes:WaitForChild("JumpCompleted")
@@ -43,6 +45,8 @@ local ChallengesUpdated: RemoteEvent = Remotes:WaitForChild("ChallengesUpdated")
 local ClaimDaily: RemoteFunction = Remotes:WaitForChild("ClaimDaily")
 local RebirthRemote: RemoteFunction = Remotes:WaitForChild("Rebirth")
 local CoinCollected: RemoteEvent = Remotes:WaitForChild("CoinCollected")
+local AuraUnlocked: RemoteEvent = Remotes:WaitForChild("AuraUnlocked")
+local SizeCourseReward: RemoteEvent = Remotes:WaitForChild("SizeCourseReward")
 
 ---------------------------------------------------------------------
 -- Historique de hauteur (anti-triche)
@@ -116,6 +120,11 @@ local function applyCharacter(player: Player)
 		local level = PlayerData.GetLevel(player)
 		CharacterScaler.Apply(player, level, data.Upgrades)
 		JumpEffects.OnScaleChanged(player, Config.GetScaleForLevel(level))
+		-- Aura reconstruite à la nouvelle taille (+ nouvelle aura débloquée ?)
+		local unlocked = Auras.Apply(player)
+		if unlocked then
+			AuraUnlocked:FireClient(player, unlocked.Id)
+		end
 	end
 end
 
@@ -240,6 +249,23 @@ CoinSpawner.Start({
 			applyCharacter(player)
 			LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
 		end
+		pushStats(player)
+	end,
+})
+
+---------------------------------------------------------------------
+-- Parcours de géants (coffre au bout de chaque parcours)
+---------------------------------------------------------------------
+
+SizeCourseRewards.Start({
+	getLevel = PlayerData.GetLevel,
+	onReward = function(player: Player, course, minutes: number)
+		local data = PlayerData.Get(player)
+		local level = PlayerData.GetLevel(player)
+		local amount = Config.RoundNice(minutes * Config.EstimateCoinsPerMinute(level, data and data.Rebirths or 0))
+		-- Pièces bonus : dépensables mais sans XP (comme les défis).
+		PlayerData.AddBonusCoins(player, amount)
+		SizeCourseReward:FireClient(player, course.Name, amount)
 		pushStats(player)
 	end,
 })

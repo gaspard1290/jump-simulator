@@ -22,6 +22,7 @@
 	      Decorations : fanions animés, jets de la fontaine, lanternes
 	      SecretZone  : la Grotte de Cristal (niveau 5+) derrière une cascade
 	      Ambience    : sons d'ambiance et particules par zone
+	      SizeCourses : parcours de géants au sud-est (taille minimale)
 	    Le cycle jour/nuit, la pluie et le brouillard sont gérés côté
 	    client (Environment.client.lua) à partir de WorldCycle.server.lua.
 
@@ -36,6 +37,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local MapModules = script.Parent.Modules.Map
 local MapUtil = require(MapModules.MapUtil)
+local SizeCourses = require(MapModules.SizeCourses)
 
 local Terrain = workspace.Terrain
 local rng = Random.new(2024) -- graine fixe : la forêt est toujours identique
@@ -76,6 +78,10 @@ local function isReserved(x: number, z: number, margin: number): boolean
 		return true
 	end
 	if (flat - SECRET_ENTRANCE).Magnitude < 20 + margin then
+		return true
+	end
+	-- Parcours de géants (sud-est)
+	if SizeCourses.IsReserved(x, z, margin) then
 		return true
 	end
 	for _, zone in Config.Zones do
@@ -911,6 +917,7 @@ buildSky()
 require(MapModules.Decorations).Build(Map)
 require(MapModules.SecretZone).Build(Map)
 require(MapModules.Ambience).Build(Map)
+SizeCourses.Build(Map)
 
 -- Signale aux scripts client que la map est prête.
 Map:SetAttribute("Built", true)

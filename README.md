@@ -98,6 +98,38 @@ les activer :
 3. Colle-le dans `Config.Sounds` (fichier `Config.lua`), par exemple
    `Birds = "rbxassetid://123456789",`. Rojo met le jeu à jour tout seul.
 
+**Effets sonores du jeu** (saut, pièces, level up, boutique, coffres) :
+ils marchent tout de suite, sans rien coller. Ils utilisent des sons
+`rbxasset://` livrés avec Roblox (`Config.SFX`, joués par
+`GameSounds.client.lua`). Tu peux les remplacer par des sons de la Toolbox.
+La **musique de fond** a besoin d'un ID : colle-le dans `Config.Music.Id`
+(Toolbox → Audio → Musique, créateur Roblox). Touche **M** pour la couper.
+
+### 🦶 Parcours de géants (sud-est du hub)
+
+Trois parcours de blocs en hauteur, séparés par de grands vides :
+
+| Parcours | Taille minimale | Vide entre les blocs |
+| --- | --- | --- |
+| Petit Gap | x1.45 (niveau 4) | ~11 studs |
+| Grand Gap | x2.50 (niveau 11) | ~18 studs |
+| Gouffre des Titans | x3.40 (niveau 17) | ~25 studs |
+
+Le vide est calculé à partir de la physique du saut au niveau requis
+(`Config.GetJumpReach` : vitesse de marche × temps en l'air + largeur du
+corps), donc un joueur plus petit tombe. Une barrière à l'entrée ne
+laisse passer que les joueurs assez grands, et un panneau indique la
+taille minimale. Au bout, un coffre donne quelques minutes de pièces
+(toutes les 3 min). Réglages : `Config.SizeCourses`.
+
+### 🌟 Auras
+
+Effet de particules + lumière autour du personnage, créé par le serveur,
+donc **visible par tous les joueurs**. Six auras se débloquent avec le
+niveau (Brise 3, Feu 5, Givre 8, Cosmique 10, Tempête 14, Divine 20) et
+sont équipées automatiquement ; deux s'achètent (Ombre, Prisme). Onglet
+🌟 Auras de la boutique pour changer ou retirer. Réglages : `Config.Auras`.
+
 Tous les réglages (durée du jour, fréquence de la pluie, niveau de la
 zone secrète...) sont dans `Config.lua` : `Config.DayNight`,
 `Config.Weather`, `Config.SecretZone`, `Config.Sounds`.

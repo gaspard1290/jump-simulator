@@ -27,6 +27,10 @@ local DEFAULT_DATA = {
 	TotalJumps = 0,
 	OwnedTrails = {}, -- [IdTraînée] = true (cosmétiques achetés)
 	EquippedTrail = "", -- Id de la traînée portée ("" = aucune)
+	OwnedAuras = {}, -- [IdAura] = true (auras de boutique achetées)
+	EquippedAura = "", -- Id de l'aura portée ("" = aucune)
+	AuraAutoLevel = 0, -- plus haute aura de niveau déjà équipée automatiquement
+	SizeCourseClaims = {}, -- [nom du parcours] = os.time() du dernier coffre
 
 	-- Statistiques (ajoutées en v2, voir migrate())
 	TotalCoinsEarned = 0, -- toutes les pièces gagnées à vie (sauts + défis)
@@ -477,6 +481,9 @@ function PlayerData.GetSnapshot(player: Player)
 		NextLevelXP = Config.LevelThresholds[level + 1], -- nil au niveau max
 		OwnedTrails = table.clone(data.OwnedTrails),
 		EquippedTrail = data.EquippedTrail,
+		OwnedAuras = table.clone(data.OwnedAuras),
+		EquippedAura = data.EquippedAura,
+		MaxLevel = data.MaxLevel, -- les auras de niveau se débloquent avec lui
 	}
 end
 
