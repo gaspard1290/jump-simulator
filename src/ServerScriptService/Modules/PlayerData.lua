@@ -27,6 +27,10 @@ local DEFAULT_DATA = {
 	TotalJumps = 0,
 	OwnedTrails = {}, -- [IdTraînée] = true (cosmétiques achetés)
 	EquippedTrail = "", -- Id de la traînée portée ("" = aucune)
+	OwnedHats = {}, -- [IdChapeau] = true (chapeaux achetés)
+	EquippedHat = "", -- Id du chapeau porté ("" = aucun)
+	OwnedJumpBursts = {}, -- [IdEffet] = true (effets de saut achetés)
+	EquippedJumpBurst = Config.DefaultJumpBurst, -- effet de saut utilisé
 	OwnedAuras = {}, -- [IdAura] = true (auras de boutique achetées)
 	EquippedAura = "", -- Id de l'aura portée ("" = aucune)
 	AuraAutoLevel = 0, -- plus haute aura de niveau déjà équipée automatiquement
@@ -481,6 +485,10 @@ function PlayerData.GetSnapshot(player: Player)
 		NextLevelXP = Config.LevelThresholds[level + 1], -- nil au niveau max
 		OwnedTrails = table.clone(data.OwnedTrails),
 		EquippedTrail = data.EquippedTrail,
+		OwnedHats = table.clone(data.OwnedHats),
+		EquippedHat = data.EquippedHat,
+		OwnedJumpBursts = table.clone(data.OwnedJumpBursts),
+		EquippedJumpBurst = data.EquippedJumpBurst,
 		OwnedAuras = table.clone(data.OwnedAuras),
 		EquippedAura = data.EquippedAura,
 		MaxLevel = data.MaxLevel, -- les auras de niveau se débloquent avec lui

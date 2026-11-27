@@ -31,6 +31,7 @@ local Leaderboard = require(script.Parent.Modules.Leaderboard)
 local JumpEffects = require(script.Parent.Modules.JumpEffects)
 local CoinSpawner = require(script.Parent.Modules.CoinSpawner)
 local Auras = require(script.Parent.Modules.Auras)
+local Cosmetics = require(script.Parent.Modules.Cosmetics)
 local SizeCourseRewards = require(script.Parent.Modules.SizeCourseRewards)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -125,6 +126,8 @@ local function applyCharacter(player: Player)
 		if unlocked then
 			AuraUnlocked:FireClient(player, unlocked.Id)
 		end
+		-- Traînée, chapeau et effet de saut, eux aussi à la nouvelle taille
+		Cosmetics.Apply(player)
 	end
 end
 
@@ -187,7 +190,7 @@ end)
 Shop.Init({ applyCharacter = applyCharacter, pushStats = pushStats })
 
 -- Menu boutique (RemoteEvent) : le client envoie l'Id de l'objet
--- (amélioration de Config.Upgrades ou cosmétique de Config.Cosmetics),
+-- (amélioration de Config.Upgrades ou cosmétique : Config.Trails, Config.Hats, Config.JumpBursts),
 -- le serveur répond avec ShopResult(succès, message, Id).
 local lastPurchase: { [Player]: number } = {}
 ShopPurchase.OnServerEvent:Connect(function(player: Player, itemId: any)
@@ -284,8 +287,7 @@ local function onCharacterAdded(player: Player, character: Model)
 		player.CharacterAppearanceLoaded:Wait()
 	end
 	if player.Character == character then
-		applyCharacter(player)
-		Shop.ApplyTrail(player)
+		applyCharacter(player) -- pose aussi l'aura et les cosmétiques
 	end
 end
 

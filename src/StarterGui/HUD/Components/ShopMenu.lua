@@ -2,18 +2,23 @@
 	ShopMenu.lua  (ModuleScript client)
 
 	LA boutique du jeu (une seule). Un onglet par amélioration de
-	Config.Upgrades, plus un onglet cosmétiques :
+	Config.Upgrades, plus les onglets de cosmétiques :
 
 	  🦘 Ressorts   niveaux 1-3   (saut et jump pads plus puissants)
 	  ⚡ Vitesse    niveaux 1-2   (WalkSpeed)
 	  🧲 Aimant     niveaux 1-3   (rayon de ramassage des pièces)
-	  ✨ Cosmétiques              (traînées, Config.Cosmetics)
+	  ✨ Trails                   (traînées, Config.Trails)
+	  🎩 Chapeaux                 (Config.Hats)
+	  💥 Effets                   (effets de saut, Config.JumpBursts)
 	  🌟 Auras                    (Config.Auras : de niveau ou à acheter)
+
+	Les onglets tiennent sur deux lignes (4 par ligne).
 
 	Chaque niveau d'amélioration est une carte (8 en tout) : déjà acheté,
 	prochain achat possible, ou verrouillé tant que le précédent n'est
 	pas pris. AUCUN prix n'est écrit ici : tout vient de Config
-	(Config.Upgrades, Config.ShopOrder, Config.Cosmetics), et l'état du
+	(Config.Upgrades, Config.ShopOrder, Config.Trails, Config.Hats,
+	Config.JumpBursts, Config.Auras), et l'état du
 	joueur vient du résumé envoyé par le serveur (stats.Shop).
 
 	Achat : RemoteEvent "ShopPurchase" (Id de l'amélioration ou du
@@ -43,8 +48,51 @@ local TAB_COLORS = {
 	Spring = Color3.fromRGB(80, 200, 110),
 	Speed = Color3.fromRGB(255, 170, 40),
 	Magnet = Color3.fromRGB(240, 80, 110),
-	Cosmetics = Color3.fromRGB(170, 100, 255),
+	Trails = Color3.fromRGB(170, 100, 255),
+	Hats = Color3.fromRGB(235, 110, 190),
+	JumpBursts = Color3.fromRGB(255, 120, 60),
 	Auras = Color3.fromRGB(60, 200, 230),
+}
+
+-- Onglets de cosmétiques (traînées, chapeaux, effets de saut).
+--   OwnedKey / EquippedKey : champs du résumé envoyé par le serveur
+--   Removable : false = il y en a toujours un d'équipé (effets de saut)
+local COSMETIC_TABS = {
+	{
+		Id = "Trails",
+		Title = "✨ Trails",
+		Subtitle = "Traînées derrière toi quand tu sautes. Vues par tous les joueurs",
+		List = Config.Trails,
+		OwnedKey = "OwnedTrails",
+		EquippedKey = "EquippedTrail",
+		Feminine = true,
+		Removable = true,
+	},
+	{
+		Id = "Hats",
+		Title = "🎩 Chapeaux",
+		Subtitle = "Sur ta tête, vus par tous les joueurs",
+		List = Config.Hats,
+		OwnedKey = "OwnedHats",
+		EquippedKey = "EquippedHat",
+		Feminine = false,
+		Removable = true,
+	},
+	{
+		Id = "JumpBursts",
+		Title = "💥 Effets",
+		Subtitle = "Particules au moment où tu décolles. Vues par tous les joueurs",
+		List = Config.JumpBursts,
+		OwnedKey = "OwnedJumpBursts",
+		EquippedKey = "EquippedJumpBurst",
+		Feminine = false,
+		Removable = false,
+	},
+}
+
+-- Titres courts des onglets d'amélioration (sinon : nom de Config).
+local SHORT_TITLES = {
+	Magnet = "🧲 Aimant",
 }
 
 -- Texte de l'effet d'un niveau : "Saut x1.20" / "Rayon 25 studs"
@@ -77,25 +125,31 @@ local function buildTabs()
 		end
 		table.insert(tabs, {
 			Id = upgradeId,
-			Title = upgrade.Icon .. " " .. upgrade.DisplayName,
+			Title = SHORT_TITLES[upgradeId] or (upgrade.Icon .. " " .. upgrade.DisplayName),
 			Subtitle = upgrade.Description,
 			Items = items,
 		})
 	end
-	local cosmetics = {}
-	for _, item in Config.Cosmetics do
-		table.insert(cosmetics, {
-			Key = item.Id,
-			Kind = "Trail",
-			Id = item.Id,
-			Icon = item.Icon,
-			Name = item.Name,
-			Cost = item.Cost,
-			Description = item.Description,
-			Colors = item.Colors,
-		})
+	for _, def in COSMETIC_TABS do
+		local items = {}
+		for _, item in def.List do
+			table.insert(items, {
+				Key = item.Id,
+				Kind = "Cosmetic",
+				Id = item.Id,
+				Icon = item.Icon,
+				Name = item.Name,
+				Cost = item.Cost or 0,
+				Description = item.Description,
+				Colors = item.Colors,
+				OwnedKey = def.OwnedKey,
+				EquippedKey = def.EquippedKey,
+				Feminine = def.Feminine,
+				Removable = def.Removable,
+			})
+		end
+		table.insert(tabs, { Id = def.Id, Title = def.Title, Subtitle = def.Subtitle, Items = items })
 	end
-	table.insert(tabs, { Id = "Cosmetics", Title = "✨ Cosmétiques", Subtitle = "Traînées : purement visuel", Items = cosmetics })
 
 	local auras = {}
 	for _, aura in Config.Auras do
@@ -217,23 +271,28 @@ function ShopMenu.new(screenGui: ScreenGui)
 		self:close()
 	end)
 
-	-- Onglets
+	-- Onglets (sur plusieurs lignes : il y en a trop pour une seule)
+	local TABS_PER_ROW, TAB_HEIGHT, TAB_GAP = 4, 36, 6
+	local TAB_ROWS = math.ceil(#self.tabs / TABS_PER_ROW)
 	local tabBar = create("Frame", {
 		Name = "Tabs",
 		Position = UDim2.fromOffset(16, 70),
-		Size = UDim2.new(1, -32, 0, 44),
+		Size = UDim2.new(1, -32, 0, TAB_ROWS * TAB_HEIGHT + (TAB_ROWS - 1) * TAB_GAP),
 		BackgroundTransparency = 1,
 		Parent = window,
 	}, {
-		create("UIListLayout", {
+		-- Grille : TABS_PER_ROW onglets par ligne, sur autant de lignes qu'il faut.
+		create("UIGridLayout", {
+			CellSize = UDim2.new(1 / TABS_PER_ROW, -TAB_GAP * (TABS_PER_ROW - 1) / TABS_PER_ROW, 0, TAB_HEIGHT),
+			CellPadding = UDim2.fromOffset(TAB_GAP, TAB_GAP),
 			FillDirection = Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, 8),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
+	local tabsBottom = 70 + TAB_ROWS * TAB_HEIGHT + (TAB_ROWS - 1) * TAB_GAP
 	self.subtitle = label({
-		Position = UDim2.fromOffset(16, 120),
-		Size = UDim2.new(1, -32, 0, 22),
+		Position = UDim2.fromOffset(16, tabsBottom + 4),
+		Size = UDim2.new(1, -32, 0, 20),
 		TextColor3 = C.TextSoft,
 		Text = "",
 		MaxTextSize = 20,
@@ -242,12 +301,11 @@ function ShopMenu.new(screenGui: ScreenGui)
 	self.tabButtons = {}
 	self.pages = {}
 
-	local tabCount = #self.tabs
 	for index, tab in self.tabs do
 		local color = TAB_COLORS[tab.Id] or C.Blue
 		local tabButton = UIKit.button({
 			Name = tab.Id .. "Tab",
-			Size = UDim2.new(1 / tabCount, -8 * (tabCount - 1) / tabCount, 1, 0),
+			Size = UDim2.fromOffset(120, TAB_HEIGHT), -- remplacée par la grille
 			BackgroundColor3 = color,
 			LayoutOrder = index,
 			Parent = tabBar,
@@ -260,8 +318,8 @@ function ShopMenu.new(screenGui: ScreenGui)
 		-- Page : grille de cartes défilante
 		local page = create("ScrollingFrame", {
 			Name = tab.Id .. "Page",
-			Position = UDim2.fromOffset(16, 150),
-			Size = UDim2.new(1, -32, 1, -196),
+			Position = UDim2.fromOffset(16, tabsBottom + 28),
+			Size = UDim2.new(1, -32, 1, -(tabsBottom + 28 + 46)),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			ScrollBarThickness = 6,
@@ -429,11 +487,16 @@ function ShopMenu:_cardState(item)
 			return price, coins >= item.Cost and C.Green or C.Grey, false
 		end
 		return "🔒 " .. price, Color3.fromRGB(70, 72, 90), true
-	elseif item.Kind == "Trail" then
-		local isOwned = stats.OwnedTrails and stats.OwnedTrails[item.Id]
+	elseif item.Kind == "Cosmetic" then
+		local owned = stats[item.OwnedKey]
+		local isOwned = item.Cost <= 0 or (owned and owned[item.Id])
 		if isOwned then
-			if stats.EquippedTrail == item.Id then
-				return "✔ ÉQUIPÉ (retirer)", C.Purple, false
+			if stats[item.EquippedKey] == item.Id then
+				local e = item.Feminine and "E" or ""
+				if item.Removable then
+					return "✔ ÉQUIPÉ" .. e .. " (retirer)", C.Purple, false
+				end
+				return "✔ ÉQUIPÉ" .. e, C.Purple, true
 			end
 			return "ÉQUIPER", C.Blue, false
 		end
@@ -483,9 +546,13 @@ function ShopMenu:_canAffordSomething(): boolean
 			return true
 		end
 	end
-	for _, item in Config.Cosmetics do
-		if not (stats.OwnedTrails and stats.OwnedTrails[item.Id]) and stats.Coins >= item.Cost then
-			return true
+	for _, def in COSMETIC_TABS do
+		local owned = stats[def.OwnedKey]
+		for _, item in def.List do
+			local cost = item.Cost or 0
+			if cost > 0 and not (owned and owned[item.Id]) and stats.Coins >= cost then
+				return true
+			end
 		end
 	end
 	for _, aura in Config.Auras do

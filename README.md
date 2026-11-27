@@ -153,7 +153,8 @@ jump-simulator/
     │   └── Modules/
     │       ├── PlayerData.lua        DataStore + leaderstats + statistiques
     │       ├── CharacterScaler.lua   Taille (Model:ScaleTo) + vitesse/saut
-    │       ├── Shop.lua              Achats boutique (améliorations + traînées)
+    │       ├── Shop.lua              Achats boutique (améliorations, auras, cosmétiques)
+    │       ├── Cosmetics.lua         Traînées, chapeaux, effets de saut (visibles par tous)
     │       ├── CoinSpawner.lua       Pièces au sol (cible de l'Aimant)
     │       ├── Streaks.lua           Séries de sauts et multiplicateur
     │       ├── DailyChallenges.lua   3 défis par jour
@@ -219,7 +220,9 @@ Les **RemoteEvents** sont déclarés dans `default.project.json`
 - **Bas gauche** : bouton 🛒 BOUTIQUE (ou touche **B**), la seule boutique
   du jeu. Un onglet par amélioration de `Config.Upgrades` : Ressorts 1-3,
   Vitesse 1-2, Aimant 1-3 (8 niveaux, chacun une carte), plus un onglet
-  Cosmétiques (`Config.Cosmetics`, 4 traînées). Tous les prix sont lus dans
+  ✨ Trails (`Config.Trails`, 8 traînées visibles pendant les sauts),
+  🎩 Chapeaux (`Config.Hats`, 5) et 💥 Effets (`Config.JumpBursts`, 4 effets
+  de particules au décollage). Tous les prix sont lus dans
   `Config` et revérifiés par le serveur. À côté : 🎁 cadeau journalier et
   ♻️ Renaître (au niveau 20, double clic pour confirmer).
 - **Bas droite** (haut droite sur mobile) : minimap avec hub, chemins,

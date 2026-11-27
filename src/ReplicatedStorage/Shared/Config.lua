@@ -147,15 +147,51 @@ Config.UpgradeDefaults = {
 	Magnet = 5, -- rayon de base : il faut presque toucher la pièce
 }
 
--- Cosmétiques de la boutique (onglet ✨) : traînées derrière le perso.
--- Achat unique, puis équiper / retirer gratuitement. Aucun effet de jeu.
-Config.Cosmetics = {
+---------------------------------------------------------------------
+-- COSMÉTIQUES (purement visuels, voir Modules/Cosmetics.lua)
+---------------------------------------------------------------------
+
+-- Trois familles, chacune avec son onglet dans la boutique :
+--   Config.Trails      ✨ traînées derrière le perso pendant les sauts
+--   Config.Hats        🎩 chapeaux posés sur la tête
+--   Config.JumpBursts  💥 effet de particules au moment du saut
+-- Achat unique avec les pièces, puis équiper / retirer gratuitement.
+-- Tout est créé par le serveur : les autres joueurs le voient aussi.
+-- Aucun effet sur le jeu. Les Id sont écrits dans les sauvegardes :
+-- on peut changer un nom ou un prix, mais pas un Id.
+
+-- Réglages communs des traînées.
+Config.TrailSettings = {
+	-- true : la traînée n'apparaît que quand le joueur est en l'air.
+	-- false : elle reste visible tout le temps (aussi en marchant).
+	OnlyWhileJumping = true,
+	Width = 1.8, -- hauteur du ruban, en studs, pour un perso de taille 1
+}
+
+-- TRAÎNÉES
+--   Colors        : dégradé du début (près du perso) à la fin du ruban
+--   Lifetime      : durée de vie du ruban en secondes (= sa longueur)
+--   LightEmission : 0 = mat, 1 = très lumineux
+--   Texture       : "Sparkle" pour un ruban étoilé (facultatif)
+Config.Trails = {
+	{
+		Id = "TrailPink",
+		Name = "Rose",
+		Icon = "🌸",
+		Description = "Un ruban rose bonbon",
+		Cost = 3_000,
+		Lifetime = 0.5,
+		LightEmission = 0.3,
+		Colors = { Color3.fromRGB(255, 190, 220), Color3.fromRGB(255, 105, 180), Color3.fromRGB(230, 60, 150) },
+	},
 	{
 		Id = "TrailRainbow",
 		Name = "Arc-en-ciel",
 		Icon = "🌈",
 		Description = "Une traînée multicolore",
 		Cost = 5_000,
+		Lifetime = 0.9,
+		LightEmission = 0.5,
 		Colors = {
 			Color3.fromRGB(255, 70, 70),
 			Color3.fromRGB(255, 200, 60),
@@ -165,30 +201,203 @@ Config.Cosmetics = {
 		},
 	},
 	{
+		Id = "TrailStars",
+		Name = "Étoiles",
+		Icon = "⭐",
+		Description = "Une pluie d'étoiles scintillantes",
+		Cost = 20_000,
+		Lifetime = 0.8,
+		LightEmission = 1,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 240, 150), Color3.fromRGB(255, 200, 80) },
+	},
+	{
 		Id = "TrailFire",
-		Name = "Flammes",
+		Name = "Feu",
 		Icon = "🔥",
-		Description = "Laisse une traînée de feu",
+		Description = "Laisse une traînée de flammes",
 		Cost = 40_000,
+		Lifetime = 0.45,
+		LightEmission = 0.9,
 		Colors = { Color3.fromRGB(255, 240, 120), Color3.fromRGB(255, 120, 30), Color3.fromRGB(200, 30, 20) },
 	},
 	{
 		Id = "TrailIce",
-		Name = "Givre",
+		Name = "Glace",
 		Icon = "❄️",
 		Description = "Une traînée glacée",
 		Cost = 150_000,
+		Lifetime = 0.7,
+		LightEmission = 0.6,
 		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 230, 255), Color3.fromRGB(60, 140, 255) },
 	},
 	{
-		Id = "TrailGalaxy",
-		Name = "Galaxie",
+		Id = "TrailLightning",
+		Name = "Foudre",
+		Icon = "⚡",
+		Description = "Un éclair bref et aveuglant",
+		Cost = 250_000,
+		Lifetime = 0.25,
+		LightEmission = 1,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 250, 120), Color3.fromRGB(90, 160, 255) },
+	},
+	{
+		Id = "TrailGold",
+		Name = "Doré",
+		Icon = "🏆",
+		Description = "De l'or pur dans ton sillage",
+		Cost = 400_000,
+		Lifetime = 1,
+		LightEmission = 0.8,
+		Colors = { Color3.fromRGB(255, 250, 200), Color3.fromRGB(255, 205, 50), Color3.fromRGB(190, 120, 20) },
+	},
+	{
+		Id = "TrailGalaxy", -- (ancien nom : Galaxie)
+		Name = "Cosmique",
 		Icon = "🌌",
-		Description = "Les étoiles te suivent",
+		Description = "Les étoiles te suivent, très longtemps",
 		Cost = 500_000,
-		Colors = { Color3.fromRGB(255, 120, 230), Color3.fromRGB(140, 70, 255), Color3.fromRGB(20, 20, 80) },
+		Lifetime = 1.4,
+		LightEmission = 0.9,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 120, 230), Color3.fromRGB(140, 70, 255), Color3.fromRGB(40, 40, 140) },
 	},
 }
+
+-- Ancien nom de la liste (avant l'ajout des chapeaux et des effets).
+Config.Cosmetics = Config.Trails
+
+-- CHAPEAUX : construits avec des parts simples par Cosmetics.lua
+-- (Shape = nom du modèle dans ce module). Colors sert à l'icône de la
+-- boutique et aux couleurs principales du chapeau.
+Config.Hats = {
+	{
+		Id = "HatStar",
+		Name = "Étoile",
+		Icon = "⭐",
+		Description = "Une étoile qui brille au-dessus de ta tête",
+		Cost = 25_000,
+		Shape = "Star",
+		Colors = { Color3.fromRGB(255, 235, 90), Color3.fromRGB(255, 180, 40) },
+	},
+	{
+		Id = "HatTopHat",
+		Name = "Haut de forme",
+		Icon = "🎩",
+		Description = "La classe, tout simplement",
+		Cost = 60_000,
+		Shape = "TopHat",
+		Colors = { Color3.fromRGB(30, 30, 36), Color3.fromRGB(200, 40, 50) },
+	},
+	{
+		Id = "HatKnight",
+		Name = "Casque de Chevalier",
+		Icon = "⚔️",
+		Description = "Un heaume d'acier avec son panache",
+		Cost = 120_000,
+		Shape = "Knight",
+		Colors = { Color3.fromRGB(170, 175, 190), Color3.fromRGB(200, 40, 50) },
+	},
+	{
+		Id = "HatHalo",
+		Name = "Auréole",
+		Icon = "😇",
+		Description = "Un anneau de lumière qui flotte",
+		Cost = 200_000,
+		Shape = "Halo",
+		Colors = { Color3.fromRGB(255, 245, 170), Color3.fromRGB(255, 215, 80) },
+	},
+	{
+		Id = "HatCrown",
+		Name = "Couronne",
+		Icon = "👑",
+		Description = "Pour les rois du saut",
+		Cost = 350_000,
+		Shape = "Crown",
+		Colors = { Color3.fromRGB(255, 205, 50), Color3.fromRGB(220, 40, 70) },
+	},
+}
+
+-- EFFETS DE SAUT : petite explosion de particules aux pieds du joueur
+-- au moment où il décolle (jouée par CosmeticsClient chez chaque
+-- joueur). À ne pas confondre avec Config.JumpEffects plus bas, qui
+-- sont les particules de hauteur, automatiques et gratuites.
+--   Cost = 0      : effet de départ, possédé par tout le monde
+--   Texture       : "Smoke", "Sparkle" ou "Fire"
+--   Count         : nombre de particules par saut
+--   Size / Speed / Lifetime : pour un perso de taille 1
+--   Spread        : angle du cône en degrés (180 = dans tous les sens)
+--   Rise          : accélération verticale (négatif = retombe)
+Config.JumpBursts = {
+	{
+		Id = "BurstNormal",
+		Name = "Normal",
+		Icon = "💨",
+		Description = "Un petit nuage de poussière",
+		Cost = 0,
+		Texture = "Smoke",
+		Colors = { Color3.fromRGB(235, 230, 220), Color3.fromRGB(200, 195, 185) },
+		Count = 8,
+		Size = 1.2,
+		Speed = 6,
+		Lifetime = 0.5,
+		Spread = 80,
+		Rise = 2,
+		LightEmission = 0,
+	},
+	{
+		Id = "BurstCloud",
+		Name = "Nuage",
+		Icon = "☁️",
+		Description = "Décolle sur un gros nuage blanc",
+		Cost = 10_000,
+		Texture = "Smoke",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(215, 235, 255) },
+		Count = 26,
+		Size = 3,
+		Speed = 9,
+		Lifetime = 1.1,
+		Spread = 85,
+		Rise = 3,
+		LightEmission = 0.2,
+	},
+	{
+		Id = "BurstStars",
+		Name = "Explosion d'étoiles",
+		Icon = "🌟",
+		Description = "Des étoiles jaillissent dans tous les sens",
+		Cost = 50_000,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 235, 110), Color3.fromRGB(255, 170, 60) },
+		Count = 40,
+		Size = 1.3,
+		Speed = 22,
+		Lifetime = 0.9,
+		Spread = 180,
+		Rise = -25,
+		LightEmission = 1,
+	},
+	{
+		Id = "BurstFlame",
+		Name = "Flamme",
+		Icon = "🔥",
+		Description = "Décolle comme une fusée",
+		Cost = 100_000,
+		Texture = "Fire",
+		Colors = { Color3.fromRGB(255, 245, 150), Color3.fromRGB(255, 130, 30), Color3.fromRGB(190, 30, 20) },
+		Count = 34,
+		Size = 2.2,
+		Speed = 12,
+		Lifetime = 0.7,
+		Spread = 35,
+		Rise = 14,
+		LightEmission = 0.9,
+		Light = Color3.fromRGB(255, 140, 40), -- flash de lumière au décollage
+	},
+}
+
+-- Effet de saut de départ (porté par les nouveaux joueurs).
+Config.DefaultJumpBurst = "BurstNormal"
 
 -- AURAS : effet lumineux autour du personnage, vu par TOUS les joueurs
 -- (créé par le serveur, voir Modules/Auras.lua). Aucun effet de jeu.
@@ -816,14 +1025,29 @@ function Config.GetDayNumber(timestamp: number?): number
 	return math.floor((timestamp or os.time()) / Config.DailyReward.SecondsPerDay)
 end
 
--- Cosmétique par Id (nil si inconnu).
-function Config.GetCosmetic(id: string)
-	for _, item in Config.Cosmetics do
+local function findById(list, id)
+	for _, item in list do
 		if item.Id == id then
 			return item
 		end
 	end
 	return nil
+end
+
+-- Traînée par Id (nil si inconnue).
+function Config.GetTrail(id: string)
+	return findById(Config.Trails, id)
+end
+Config.GetCosmetic = Config.GetTrail -- ancien nom
+
+-- Chapeau par Id (nil si inconnu).
+function Config.GetHat(id: string)
+	return findById(Config.Hats, id)
+end
+
+-- Effet de saut par Id (nil si inconnu).
+function Config.GetJumpBurst(id: string)
+	return findById(Config.JumpBursts, id)
 end
 
 -- Aura par Id (nil si inconnue).
