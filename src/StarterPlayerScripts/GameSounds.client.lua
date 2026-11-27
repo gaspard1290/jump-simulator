@@ -9,7 +9,8 @@
 	  - pièce ramassée       : "ding" plus aigu
 	  - level up             : fanfare de 4 notes (ou ton propre son)
 	  - achat en boutique    : "ding" ; erreur : note grave
-	  - coffre des parcours  : "ding" grave + notification
+	  - arrivée d'un parcours de géant : "ding" grave + "Félicitations"
+	  - double saut, Vortex, portails des îles célestes
 	  - musique de fond      : en boucle si Config.Music.Id est rempli
 	                           (touche M pour couper / remettre)
 
@@ -17,9 +18,11 @@
 	SES sons, pas ceux des autres joueurs.
 
 	Il affiche aussi les petites notifications Roblox (coin de l'écran)
-	pour une nouvelle aura débloquée et pour les coffres.
+	pour une nouvelle aura débloquée, l'arrivée des parcours de géants et
+	les messages du serveur (RemoteEvent "Notify" : portails, Vortex...).
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -168,17 +171,55 @@ Remotes:WaitForChild("AuraUnlocked").OnClientEvent:Connect(function(auraId: stri
 	end
 end)
 
-Remotes:WaitForChild("SizeCourseReward").OnClientEvent:Connect(function(courseName: string, amount: number, waitLeft: number?)
-	if amount and amount > 0 then
-		play(SFX.Chest)
-		task.delay(0.15, function()
-			play(SFX.Chest, 1.35)
-		end)
-		notify("🎁 " .. courseName, "+" .. Config.FormatNumber(amount) .. " pièces !")
-	elseif waitLeft then
-		notify("🎁 " .. courseName, "Coffre déjà ouvert. Reviens dans " .. Config.FormatDuration(waitLeft))
+-- Message générique du serveur : (titre, texte, nom d'un son de Config.SFX ou nil)
+Remotes:WaitForChild("Notify").OnClientEvent:Connect(function(title: string, text: string, sfxName: string?)
+	if sfxName and SFX[sfxName] then
+		play(SFX[sfxName])
 	end
+	notify(title, text)
 end)
+
+-- Double saut (DoubleJump.client.lua incrémente cet attribut)
+player:GetAttributeChangedSignal("DoubleJumps"):Connect(function()
+	play(SFX.DoubleJump, (SFX.DoubleJump.Speed or 1) * (0.95 + math.random() * 0.1))
+end)
+
+---------------------------------------------------------------------
+-- Arrivée d'un parcours de géant : on fête ça (local, aucun gain ici :
+-- les pièces de l'arrivée sont gérées par le serveur)
+---------------------------------------------------------------------
+
+local FINISH_COOLDOWN = 30 -- secondes avant de refêter le même parcours
+local lastFinish: { [string]: number } = {}
+
+local function watchFinish(zone: Instance)
+	if not zone:IsA("BasePart") then
+		return
+	end
+	zone.Touched:Connect(function(hit)
+		local character = player.Character
+		if not character or not hit:IsDescendantOf(character) then
+			return
+		end
+		local name = zone:GetAttribute("CourseName") or "Parcours"
+		if os.clock() - (lastFinish[name] or -math.huge) < FINISH_COOLDOWN then
+			return
+		end
+		lastFinish[name] = os.clock()
+		play(SFX.CourseFinish)
+		task.delay(0.15, function()
+			play(SFX.CourseFinish, (SFX.CourseFinish.Speed or 1) * 1.35)
+		end)
+		task.delay(0.3, function()
+			play(SFX.CourseFinish, (SFX.CourseFinish.Speed or 1) * 1.7)
+		end)
+		notify("🏆 FÉLICITATIONS !", name .. " réussi ! Ramasse les pièces de l'arrivée")
+	end)
+end
+CollectionService:GetInstanceAddedSignal("SizeCourseFinish"):Connect(watchFinish)
+for _, zone in CollectionService:GetTagged("SizeCourseFinish") do
+	watchFinish(zone)
+end
 
 ---------------------------------------------------------------------
 -- Musique de fond

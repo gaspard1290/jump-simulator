@@ -2,8 +2,8 @@
 
 Saute le plus haut possible pour gagner des pièces. Les pièces font monter
 ton niveau, et **à chaque niveau ton personnage grandit** (+15 %, jusqu'à
-x3.85 au niveau 20). Les zones de saut plus puissantes se débloquent avec
-le niveau, et au niveau 20 tu peux **renaître** pour gagner x1.25 à vie.
+x5.35 au niveau 30). Les zones de saut plus puissantes se débloquent avec
+le niveau, et dès le niveau 20 tu peux **renaître** pour gagner x1.25 à vie.
 
 ## Boucle de jeu
 
@@ -14,13 +14,16 @@ le niveau, et au niveau 20 tu peux **renaître** pour gagner x1.25 à vie.
 4. Les pièces gagnées comptent aussi comme **XP** → montée de niveau →
    **le personnage grandit**, saute plus haut et marche plus vite.
 5. Les **jump pads** des zones (Prairie niv. 1, Nuages niv. 4, Volcan
-   niv. 9, Cosmos niv. 14) te propulsent beaucoup plus haut.
-6. **Boutique** (🛒) : Ressorts 1-3, Vitesse 1-2, Aimant à pièces 1-3.
+   niv. 9, Cosmos niv. 14) te propulsent beaucoup plus haut, puis les
+   **îles célestes** (Aurore niv. 22, Tempête niv. 25, Olympe niv. 28).
+6. **Boutique** (🛒) : Ressorts 1-4, Vitesse 1-2, Aimant à pièces 1-4,
+   et l'onglet 🌀 Pouvoirs : **Double Saut** (niv. 15+) et **Vortex à
+   pièces** (aspire les pièces de toute la map toutes les 2 min).
    Dépenser des pièces ne fait jamais perdre de niveau.
 7. **Cadeau journalier** (🎁) : x1 à x7 selon les jours consécutifs.
-8. **Rebirth** (♻️) au niveau 20 : retour au niveau 1, gains x1.25 cumulés.
+8. **Rebirth** (♻️) dès le niveau 20 : retour au niveau 1, gains x1.25 cumulés.
 
-Les 20 niveaux, les prix et toutes les courbes sont expliqués dans
+Les 30 niveaux, les prix et toutes les courbes sont expliqués dans
 [`ECONOMY_DESIGN.md`](ECONOMY_DESIGN.md). Tous les chiffres se règlent
 dans `src/ReplicatedStorage/Shared/Config.lua`.
 
@@ -98,7 +101,8 @@ les activer :
 3. Colle-le dans `Config.Sounds` (fichier `Config.lua`), par exemple
    `Birds = "rbxassetid://123456789",`. Rojo met le jeu à jour tout seul.
 
-**Effets sonores du jeu** (saut, pièces, level up, boutique, coffres) :
+**Effets sonores du jeu** (saut, double saut, pièces, Vortex, level up,
+boutique, portails, arrivée des parcours) :
 ils marchent tout de suite, sans rien coller. Ils utilisent des sons
 `rbxasset://` livrés avec Roblox (`Config.SFX`, joués par
 `GameSounds.client.lua`). Tu peux les remplacer par des sons de la Toolbox.
@@ -119,8 +123,20 @@ Le vide est calculé à partir de la physique du saut au niveau requis
 (`Config.GetJumpReach` : vitesse de marche × temps en l'air + largeur du
 corps), donc un joueur plus petit tombe. Une barrière à l'entrée ne
 laisse passer que les joueurs assez grands, et un panneau indique la
-taille minimale. Au bout, un coffre donne quelques minutes de pièces
-(toutes les 3 min). Réglages : `Config.SizeCourses`.
+taille minimale. Au bout : une arche **« FÉLICITATIONS ! »** avec des feux
+d'artifice, et 6 pièces de grande valeur à ramasser (elles réapparaissent,
+seuls les joueurs assez grands peuvent les prendre). Il n'y a plus de
+coffre. Réglages : `Config.SizeCourses`.
+
+### ☁️ Îles célestes (niveaux 22, 25, 28)
+
+Trois îles flottantes au-dessus des diagonales de la map, avec des pads
+beaucoup plus puissants : **Île Aurore** (nord-ouest, niv. 22, ~295
+studs), **Île Tempête** (nord-est, niv. 25, ~470 studs), **Mont Olympe**
+(sud-ouest, niv. 28, ~690 studs). On y monte par les **portails du hub**
+(un par île, derrière les spawns) ; le serveur vérifie le niveau. Pour
+redescendre : portail « Retour au hub », ou saute dans le vide (pas de
+dégâts de chute). Réglages : `Config.SkyZones`, `Config.SkyPortals`.
 
 ### 🌟 Auras
 
@@ -129,6 +145,13 @@ donc **visible par tous les joueurs**. Six auras se débloquent avec le
 niveau (Brise 3, Feu 5, Givre 8, Cosmique 10, Tempête 14, Divine 20) et
 sont équipées automatiquement ; deux s'achètent (Ombre, Prisme). Onglet
 🌟 Auras de la boutique pour changer ou retirer. Réglages : `Config.Auras`.
+
+Les 4 auras des niveaux 22 à 30 ajoutent une **forme 3D faite dans
+Blender** qui tourne autour du perso : Halo céleste (22), Tore d'énergie
+(25), Spirale (28), Anneau cosmique (30). Les scripts sont dans
+[`blender/`](blender/README.md) et les `.fbx` déjà exportés dans
+`blender/export/`. Tant qu'ils ne sont pas importés dans Studio, le jeu
+utilise une forme de secours en Parts néon, donc tout marche dès maintenant.
 
 Tous les réglages (durée du jour, fréquence de la pluie, niveau de la
 zone secrète...) sont dans `Config.lua` : `Config.DayNight`,
@@ -140,6 +163,7 @@ zone secrète...) sont dans `Config.lua` : `Config.DayNight`,
 jump-simulator/
 ├── default.project.json        Config Rojo (dossiers → services Roblox)
 ├── rokit.toml                  Version de Rojo à installer
+├── blender/                    Scripts Python Blender des auras 3D (+ .fbx exportés)
 └── src/
     ├── ReplicatedStorage/
     │   ├── Config.lua          Alias vers Shared/Config
@@ -153,18 +177,21 @@ jump-simulator/
     │   └── Modules/
     │       ├── PlayerData.lua        DataStore + leaderstats + statistiques
     │       ├── CharacterScaler.lua   Taille (Model:ScaleTo) + vitesse/saut
-    │       ├── Shop.lua              Achats boutique (améliorations, auras, cosmétiques)
-    │       ├── Cosmetics.lua         Traînées, chapeaux, effets de saut (visibles par tous)
+    │       ├── Shop.lua              Achats boutique (améliorations + traînées)
     │       ├── CoinSpawner.lua       Pièces au sol (cible de l'Aimant)
     │       ├── Streaks.lua           Séries de sauts et multiplicateur
     │       ├── DailyChallenges.lua   3 défis par jour
     │       ├── Leaderboard.lua       Top 10 mondial (OrderedDataStore)
     │       ├── JumpEffects.lua       Particules sur les sauts hauts
+    │       ├── Auras.lua             Auras (particules + formes 3D Blender)
+    │       ├── SkyPortals.lua        Téléportation vers les îles célestes
     │       └── Map/
     │           ├── MapUtil.lua       Outils de construction partagés
     │           ├── Decorations.lua   Fanions, drapeaux, jets, lanternes
     │           ├── SecretZone.lua    Grotte de Cristal + cascade + garde
-    │           └── Ambience.lua      Sons et particules d'ambiance
+    │           ├── Ambience.lua      Sons et particules d'ambiance
+    │           ├── SizeCourses.lua   Parcours de géants + arche FÉLICITATIONS
+    │           └── SkyIslands.lua    Îles célestes + portails
     ├── StarterPlayerScripts/
     │   ├── JumpTracker.client.lua    Mesure la hauteur de chaque saut
     │   ├── JumpPads.client.lua       Propulsion + pads verrouillés
@@ -174,7 +201,11 @@ jump-simulator/
     │   ├── MenuUI.client.lua         Fenêtres Stats et Classement
     │   ├── Environment.client.lua    Jour/nuit, lumières, pluie, brouillard
     │   ├── Decorations.client.lua    Animation des fanions (TweenService)
-    │   └── SecretPortal.client.lua   Barrière niveau 5 + messages
+    │   ├── SecretPortal.client.lua   Barrière niveau 5 + messages
+    │   ├── GameSounds.client.lua     Effets sonores + notifications
+    │   ├── SizeGates.client.lua      Barrières des parcours de géants
+    │   ├── DoubleJump.client.lua     Double saut (pouvoir de la boutique)
+    │   └── AuraSpin.client.lua       Rotation des formes 3D des auras
     └── StarterGui/HUD/              (ScreenGui, voir init.meta.json)
         ├── HUDController.client.lua  Branche les RemoteEvents sur l'interface
         └── Components/
@@ -204,7 +235,9 @@ Les **RemoteEvents** sont déclarés dans `default.project.json`
 | `LeaderboardUpdated` | serveur → client | top 10 hauteur + pièces, toutes les 3 s |
 | `CoinCollected` | serveur → client | pièce au sol ramassée (popup) |
 | `ClaimDaily` (RemoteFunction) | client → serveur | cadeau journalier |
-| `Rebirth` (RemoteFunction) | client → serveur | renaissance au niveau 20 |
+| `Rebirth` (RemoteFunction) | client → serveur | renaissance (dès le niveau 20) |
+| `AuraUnlocked` | serveur → client | nouvelle aura débloquée |
+| `Notify` | serveur → client | message + son (portails, Vortex) |
 
 ## Interface
 
@@ -220,9 +253,7 @@ Les **RemoteEvents** sont déclarés dans `default.project.json`
 - **Bas gauche** : bouton 🛒 BOUTIQUE (ou touche **B**), la seule boutique
   du jeu. Un onglet par amélioration de `Config.Upgrades` : Ressorts 1-3,
   Vitesse 1-2, Aimant 1-3 (8 niveaux, chacun une carte), plus un onglet
-  ✨ Trails (`Config.Trails`, 8 traînées visibles pendant les sauts),
-  🎩 Chapeaux (`Config.Hats`, 5) et 💥 Effets (`Config.JumpBursts`, 4 effets
-  de particules au décollage). Tous les prix sont lus dans
+  Cosmétiques (`Config.Cosmetics`, 4 traînées). Tous les prix sont lus dans
   `Config` et revérifiés par le serveur. À côté : 🎁 cadeau journalier et
   ♻️ Renaître (au niveau 20, double clic pour confirmer).
 - **Bas droite** (haut droite sur mobile) : minimap avec hub, chemins,

@@ -4,7 +4,7 @@
 	Les "Parcours de géants", au sud-est du hub (Config.SizeCourses).
 	Trois parcours côte à côte, chacun :
 
-	  [panneau]  escalier  [barrière]  départ  ▢   ▢   ▢   ▢   arrivée + 🎁
+	  [panneau]  escalier  [barrière]  départ  ▢   ▢   ▢   ▢   arrivée + 🏆
 	                                          <gap> <gap> ...
 
 	  - Les blocs sont à Height studs du sol. Le vide entre deux blocs
@@ -14,8 +14,9 @@
 	  - Barrière à l'entrée (tag "SizeGate", attribut RequiredScale) :
 	    solide pour tout le monde côté serveur, le client la rend
 	    traversable si son personnage est assez grand (SizeGates.client.lua).
-	  - Coffre à l'arrivée (tag "SizeCourseChest") : la récompense est
-	    gérée par Modules/SizeCourses.lua.
+	  - Arrivée : un grand panneau "FÉLICITATIONS" (arche + feux
+	    d'artifice) et des pièces à ramasser, posées par CoinSpawner
+	    (SizeCourses.GetFinishCenter). Plus de coffre.
 
 	Appelé à la fin de MapBuilder.
 ]]
@@ -57,6 +58,16 @@ end
 local function courseLength(course): number
 	local gap = Config.GetCourseGap(course)
 	return START_DEPTH + (course.Blocks + 1) * gap + course.Blocks * course.BlockSize + END_DEPTH
+end
+
+-- Centre du dessus de la plateforme d'arrivée (utilisé par CoinSpawner
+-- pour y poser les pièces de récompense).
+function SizeCourses.GetFinishCenter(index: number): Vector3
+	local course = SETTINGS.Courses[index]
+	local origin, forward = courseFrame(index)
+	local gap = Config.GetCourseGap(course)
+	local along = START_DEPTH + course.Blocks * (gap + course.BlockSize) + gap
+	return origin + forward * (along + END_DEPTH / 2) + Vector3.new(0, GROUND_Y + SETTINGS.Height, 0)
 end
 
 -- Vrai si (x, z) est sur un parcours ou son escalier : pas d'arbres ici.
@@ -164,7 +175,7 @@ local function buildCourse(index: number, course, parent: Instance)
 		along += course.BlockSize
 	end
 
-	-- 5) Arrivée + coffre
+	-- 5) Arrivée + panneau FÉLICITATIONS
 	along += gap
 	slab(origin, forward, along + END_DEPTH / 2, END_DEPTH, PLATFORM_WIDTH, GROUND_Y + H, 2, {
 		Name = "EndPlatform",
@@ -175,41 +186,61 @@ local function buildCourse(index: number, course, parent: Instance)
 		pillar(origin + forward * (along + END_DEPTH / 2) + side * s * 6, H - 2, 3, stoneColor, folder)
 	end
 
-	local chestPos = origin + forward * (along + END_DEPTH / 2) + Vector3.new(0, GROUND_Y + H + 2, 0)
-	local chest = part({
-		Name = "Chest",
-		Size = Vector3.new(5, 4, 3.5),
-		CFrame = CFrame.lookAt(chestPos, chestPos - forward),
-		Material = Enum.Material.WoodPlanks,
-		Color = Color3.fromRGB(150, 95, 45),
-	}, folder)
-	part({
-		Name = "ChestLid",
-		Size = Vector3.new(5.4, 0.8, 3.9),
-		CFrame = chest.CFrame * CFrame.new(0, 2.2, 0),
+	-- Arche "FÉLICITATIONS" au-dessus de l'arrivée (plus de coffre :
+	-- la récompense, ce sont les pièces posées par CoinSpawner ici).
+	local finishCenter = origin + forward * (along + END_DEPTH / 2) + Vector3.new(0, GROUND_Y + H, 0)
+	local archCF = CFrame.lookAt(finishCenter, finishCenter + forward)
+	for _, s in { -1, 1 } do
+		part({
+			Name = "FinishPillar",
+			Size = Vector3.new(1.6, 16, 1.6),
+			CFrame = archCF * CFrame.new(s * (PLATFORM_WIDTH / 2 - 1), 8, END_DEPTH / 2 - 1.5),
+			Material = Enum.Material.Marble,
+			Color = Color3.fromRGB(245, 240, 230),
+		}, folder)
+	end
+	local banner = part({
+		Name = "FinishBanner",
+		Size = Vector3.new(PLATFORM_WIDTH, 4.5, 0.8),
+		CFrame = archCF * CFrame.new(0, 15, END_DEPTH / 2 - 1.5),
 		Material = Enum.Material.Neon,
-		Color = Color3.fromRGB(255, 210, 60),
-		CanCollide = false,
+		Color = accent,
 	}, folder)
-	chest:SetAttribute("CourseIndex", index)
-	chest:SetAttribute("RequiredLevel", course.RequiredLevel)
-	CollectionService:AddTag(chest, "SizeCourseChest")
+	local finishText = string.format("🏆 FÉLICITATIONS ! 🏆\n%s réussi", course.Name)
+	surfaceText(banner, Enum.NormalId.Front, finishText, Color3.new(1, 1, 1))
+	surfaceText(banner, Enum.NormalId.Back, finishText, Color3.new(1, 1, 1))
+	-- Feux d'artifice (confettis) en continu au-dessus de la bannière
 	create("ParticleEmitter", {
 		Texture = "rbxasset://textures/particles/sparkles_main.dds",
-		Color = ColorSequence.new(Color3.fromRGB(255, 220, 80)),
-		Size = NumberSequence.new(0.6, 0),
-		Lifetime = NumberRange.new(1, 1.5),
-		Rate = 12,
-		Speed = NumberRange.new(3, 6),
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
+			ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 220, 60)),
+			ColorSequenceKeypoint.new(0.66, Color3.fromRGB(90, 220, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 100, 255)),
+		}),
+		Size = NumberSequence.new(0.7, 0),
+		Lifetime = NumberRange.new(1.2, 2),
+		Rate = 25,
+		Speed = NumberRange.new(10, 18),
+		SpreadAngle = Vector2.new(35, 35),
+		Acceleration = Vector3.new(0, -12, 0),
+		EmissionDirection = Enum.NormalId.Top,
 		LightEmission = 1,
-	}, chest)
-	billboard(
-		chest,
-		string.format("🎁 Coffre (+%d min de pièces)", course.RewardMinutes),
-		Color3.fromRGB(255, 225, 90),
-		UDim2.fromScale(14, 2.5),
-		5
-	)
+	}, banner)
+	-- Zone invisible sur l'arrivée : le client fête l'arrivée du joueur
+	-- (son + message, voir SizeGates.client.lua). Purement visuel.
+	local finishZone = part({
+		Name = "FinishZone",
+		Size = Vector3.new(PLATFORM_WIDTH, 8, END_DEPTH),
+		CFrame = archCF * CFrame.new(0, 4, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	}, folder)
+	finishZone:SetAttribute("CourseName", course.Name)
+	finishZone:SetAttribute("CourseIndex", index)
+	CollectionService:AddTag(finishZone, "SizeCourseFinish")
 
 	-- 6) Panneau à côté du bas de l'escalier, tourné vers le hub
 	local signAlong = -(steps * STEP_DEPTH) + 4

@@ -16,12 +16,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local CharacterScaler = {}
 
 -- Applique taille + stats de mouvement au personnage actuel du joueur.
--- upgrades = { Spring = n, Speed = n, Magnet = n }
+-- upgrades = { Spring = n, Speed = n, Magnet = n, DoubleJump = n, Vortex = n }
 function CharacterScaler.Apply(player: Player, level: number, upgrades: { [string]: number })
 	-- Attributs lus par le client : multiplicateur des jump pads (Ressorts)
 	-- et rayon de l'aimant (affichage). Réglés même sans personnage.
 	player:SetAttribute("PadBoostMultiplier", Config.GetUpgradeValue("Spring", upgrades.Spring))
 	player:SetAttribute("MagnetRadius", Config.GetUpgradeValue("Magnet", upgrades.Magnet))
+	-- Double saut : lu par DoubleJump.client.lua (le saut se fait côté client,
+	-- le serveur ne crédite de toute façon que la hauteur qu'il observe).
+	player:SetAttribute("DoubleJump", (upgrades.DoubleJump or 0) > 0)
 
 	local character = player.Character
 	if not character or not character.Parent then

@@ -160,12 +160,8 @@ function LevelUpScreen:_show(level: number, scale: number)
 	})
 
 	local sub = string.format("Tu grandis ! Taille %d %%", math.floor(scale * 100 + 0.5))
-	local unlocked = nil
-	for _, zone in Config.Zones do
-		if zone.RequiredLevel == level then
-			unlocked = zone
-		end
-	end
+	-- Zone au sol ou île céleste débloquée pile à ce niveau
+	local unlocked = Config.GetZoneUnlockedAt(level)
 	label({
 		Name = "Subtitle",
 		Position = UDim2.fromOffset(0, 160),
@@ -179,7 +175,7 @@ function LevelUpScreen:_show(level: number, scale: number)
 			Name = "Unlocked",
 			Position = UDim2.fromOffset(0, 194),
 			Size = UDim2.new(1, 0, 0, 28),
-			Text = "🔓 " .. unlocked.Label .. " débloquée !",
+			Text = "🔓 Nouvelle zone : " .. unlocked.Label .. " !",
 			TextColor3 = unlocked.Color,
 			MaxTextSize = 28,
 			Parent = card,

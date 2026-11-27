@@ -11,6 +11,15 @@
 
 	Les pièces d'une zone verrouillée ne peuvent pas être ramassées
 	(elles apparaissent en gris pour le joueur, via le client).
+
+	Où apparaissent les pièces : le hub, les 4 zones au sol, les 3 îles
+	célestes, et l'arrivée de chaque parcours de géant (récompense du
+	parcours, à la place de l'ancien coffre).
+
+	Vortex à pièces (amélioration de la boutique) : toutes les
+	Config.Upgrades.Vortex secondes, le serveur aspire d'un coup toutes
+	les pièces disponibles que le joueur a le niveau de ramasser, où
+	qu'elles soient sur la map. Là encore c'est le serveur qui décide.
 ]]
 
 local Players = game:GetService("Players")
@@ -18,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local SizeCourses = require(script.Parent.Map.SizeCourses)
 
 local CoinSpawner = {}
 
@@ -32,6 +42,7 @@ type Area = {
 	RequiredLevel: number,
 	PickupValue: number,
 	Color: Color3,
+	Count: number,
 }
 
 -- Zones où les pièces apparaissent.
@@ -46,6 +57,7 @@ local function buildAreas(): { Area }
 			RequiredLevel = 1,
 			PickupValue = Config.CoinPickups.HubPickupValue,
 			Color = Color3.fromRGB(255, 215, 60),
+			Count = Config.CoinPickups.PerArea,
 		},
 	}
 	for _, zone in Config.Zones do
@@ -57,6 +69,33 @@ local function buildAreas(): { Area }
 			RequiredLevel = zone.RequiredLevel,
 			PickupValue = zone.PickupValue,
 			Color = Color3.fromRGB(255, 215, 60):Lerp(zone.Color, 0.35),
+			Count = Config.CoinPickups.PerArea,
+		})
+	end
+	-- Îles célestes (le centre est le dessus de l'île, en hauteur)
+	for _, zone in Config.SkyZones do
+		table.insert(areas, {
+			Name = zone.Name,
+			Center = Config.GetSkyZoneCenter(zone),
+			MinRadius = 6, -- on évite le mât central
+			MaxRadius = zone.Radius - 5,
+			RequiredLevel = zone.RequiredLevel,
+			PickupValue = zone.PickupValue,
+			Color = Color3.fromRGB(255, 215, 60):Lerp(zone.Color, 0.35),
+			Count = Config.CoinPickups.PerArea,
+		})
+	end
+	-- Arrivée des parcours de géants : la récompense du parcours
+	for index, course in Config.SizeCourses.Courses do
+		table.insert(areas, {
+			Name = course.Name,
+			Center = SizeCourses.GetFinishCenter(index),
+			MinRadius = 0,
+			MaxRadius = 5,
+			RequiredLevel = course.RequiredLevel,
+			PickupValue = course.FinishPickupValue,
+			Color = Color3.fromRGB(255, 215, 60):Lerp(course.Color, 0.35),
+			Count = course.FinishCoins,
 		})
 	end
 	return areas
@@ -87,11 +126,14 @@ local function makeCoin(area: Area, parent: Instance): BasePart
 end
 
 -- onCollect(player, coins) est appelé à chaque pièce ramassée.
--- getLevel(player) et getRadius(player) viennent de GameServer.
+-- onVortex(player, coins, count) : une aspiration du Vortex (total d'un coup).
+-- getLevel, getRadius et getVortexInterval (0 = pas de Vortex) viennent de GameServer.
 function CoinSpawner.Start(callbacks: {
 	getLevel: (Player) -> number,
 	getRadius: (Player) -> number,
+	getVortexInterval: (Player) -> number,
 	onCollect: (Player, number) -> (),
+	onVortex: (Player, number, number) -> (),
 })
 	local folder = Instance.new("Folder")
 	folder.Name = "Coins"
@@ -101,18 +143,24 @@ function CoinSpawner.Start(callbacks: {
 	local coinArea: { [BasePart]: Area } = {}
 	local available: { [BasePart]: boolean } = {}
 
+	-- Dernière aspiration du Vortex de chaque joueur
+	local lastVortex: { [Player]: number } = {}
+	Players.PlayerRemoving:Connect(function(player)
+		lastVortex[player] = nil
+	end)
+
 	for _, area in buildAreas() do
-		for _ = 1, Config.CoinPickups.PerArea do
+		for _ = 1, area.Count do
 			local coin = makeCoin(area, folder)
 			coinArea[coin] = area
 			available[coin] = true
 		end
 	end
 
-	local function collect(player: Player, coin: BasePart, root: BasePart)
+	-- Retire la pièce (animation + réapparition) et renvoie sa valeur de base.
+	local function take(coin: BasePart, root: BasePart): number
 		available[coin] = false
 		local value = math.max(1, math.floor(Config.CoinPickups.BaseValue * (coin:GetAttribute("PickupValue") or 1)))
-		callbacks.onCollect(player, value)
 
 		-- Petite animation : la pièce file vers le joueur puis disparaît.
 		local tween = TweenService:Create(coin, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
@@ -126,6 +174,25 @@ function CoinSpawner.Start(callbacks: {
 			coin.Transparency = 0
 			available[coin] = true
 		end)
+		return value
+	end
+
+	local function collect(player: Player, coin: BasePart, root: BasePart)
+		callbacks.onCollect(player, take(coin, root))
+	end
+
+	-- Vortex : aspire toutes les pièces disponibles que le joueur peut ramasser.
+	local function vortex(player: Player, root: BasePart, level: number)
+		local total, count = 0, 0
+		for coin, isAvailable in available do
+			if isAvailable and level >= (coin:GetAttribute("RequiredLevel") or 1) then
+				total += take(coin, root)
+				count += 1
+			end
+		end
+		if count > 0 then
+			callbacks.onVortex(player, total, count)
+		end
 	end
 
 	task.spawn(function()
@@ -137,6 +204,12 @@ function CoinSpawner.Start(callbacks: {
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 				if root and humanoid and humanoid.Health > 0 then
 					local level = callbacks.getLevel(player)
+					local interval = callbacks.getVortexInterval(player)
+					local now = os.clock()
+					if interval > 0 and now - (lastVortex[player] or -math.huge) >= interval then
+						lastVortex[player] = now
+						vortex(player, root, level)
+					end
 					-- Un personnage géant attrape aussi un peu plus loin.
 					local radius = callbacks.getRadius(player) + (character:GetScale() - 1) * 2
 					for coin, isAvailable in available do

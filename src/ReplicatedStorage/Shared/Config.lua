@@ -29,11 +29,11 @@ Config.CoinsPerStud = 0.5
 Config.JumpCooldown = 0.35
 
 -- Hauteur maximale créditée pour un seul saut (garde-fou anti-triche).
--- Pad Cosmos + Ressorts 3 + sommet de la spirale ≈ 400 studs.
-Config.MaxCreditedHeight = 500
+-- Pad de l'île Olympe (520) + Ressorts 4 (x1.5) ≈ 1 550 studs.
+Config.MaxCreditedHeight = 1_800
 
 ---------------------------------------------------------------------
--- NIVEAUX (20)
+-- NIVEAUX (30)
 ---------------------------------------------------------------------
 
 -- XP totale requise pour atteindre chaque niveau.
@@ -66,22 +66,48 @@ Config.LevelThresholds = {
 	[19] = 790_000,
 	[20] = 1_300_000,
 }
+
+-- Niveaux 21 à 30 : calculés à partir du coût du niveau 20.
+--     coût(L -> L+1) = coût(19 -> 20) × LateLevelGrowth^(L-19)
+-- 1.25 = chaque niveau coûte 25 % de plus que le précédent. Le revenu
+-- ne grandit presque plus après le niveau 20 (seules les 3 îles
+-- célestes le relancent), donc une courbe plus raide exploserait :
+-- avec 1.5, le niveau 30 demandait ~80 M d'XP et ~20 h de jeu.
+-- Avec 1.25 : niveau 30 à 21 M d'XP, ~10 h (voir ECONOMY_DESIGN.md).
+Config.LateMaxLevel = 30
+Config.LateLevelGrowth = 1.25
+do
+	local function roundNice(n: number): number
+		local magnitude = 10 ^ (math.floor(math.log10(n)) - 1)
+		return math.floor(n / magnitude + 0.5) * magnitude
+	end
+	local lastCost = 100 * 1.6 ^ 18 -- coût exact du niveau 19 -> 20
+	local total = 0
+	for level = 1, 19 do
+		total += 100 * 1.6 ^ (level - 1)
+	end
+	for level = 21, Config.LateMaxLevel do
+		lastCost *= Config.LateLevelGrowth
+		total += lastCost
+		Config.LevelThresholds[level] = roundNice(total)
+	end
+end
 Config.MaxLevel = #Config.LevelThresholds
 
--- Bonus de pièces par niveau : niveau 1 = x1, niveau 2 = x1.25 ... niveau 20 = x5.75
+-- Bonus de pièces par niveau : niveau 1 = x1, niveau 2 = x1.25 ... niveau 20 = x5.75, niveau 30 = x8.25
 Config.CoinMultiplierPerLevel = 0.25
 
 ---------------------------------------------------------------------
 -- TAILLE DU PERSONNAGE
 ---------------------------------------------------------------------
 
--- +15 % de la taille de base par niveau (linéaire), plafonné à x5.
--- Niveau 1 = x1.00, niveau 10 = x2.35, niveau 20 = x3.85.
+-- +15 % de la taille de base par niveau (linéaire), plafonné à x5.5.
+-- Niveau 1 = x1.00, niveau 10 = x2.35, niveau 20 = x3.85, niveau 30 = x5.35.
 -- (Linéaire et pas composé : en composé, x5 serait atteint dès le
 -- niveau 13 et le joueur ne grandirait plus pendant 7 niveaux.)
 Config.BaseScale = 1
 Config.ScalePerLevel = 0.15
-Config.MaxScale = 5
+Config.MaxScale = 5.5
 
 ---------------------------------------------------------------------
 -- MOUVEMENT
@@ -90,17 +116,21 @@ Config.MaxScale = 5
 Config.BaseJumpPower = 50
 Config.BaseWalkSpeed = 16
 -- Un personnage plus grand saute un peu plus haut et marche plus vite.
-Config.JumpPowerBonusPerLevel = 0.04 -- +4 % par niveau (x1.76 au niveau 20)
-Config.WalkSpeedBonusPerLevel = 0.05 -- +5 % par niveau (x1.95 au niveau 20)
+Config.JumpPowerBonusPerLevel = 0.04 -- +4 % par niveau (x1.76 au niveau 20, x2.16 au 30)
+Config.WalkSpeedBonusPerLevel = 0.05 -- +5 % par niveau (x1.95 au niveau 20, x2.45 au 30)
 
 ---------------------------------------------------------------------
 -- BOUTIQUE (achetée avec les pièces)
 ---------------------------------------------------------------------
 
 -- Chaque amélioration a plusieurs niveaux, achetés dans l'ordre.
--- Value = effet du niveau (multiplicateur ou rayon en studs).
+-- Value = effet du niveau (multiplicateur, rayon en studs, secondes...).
 -- Prix calibrés pour ~25 min de jeu chacun (le 1er à ~10 min pour
--- faire découvrir la boutique). Voir ECONOMY_DESIGN.md, section Boutique.
+-- faire découvrir la boutique), ~35-45 min après le niveau 20.
+-- Voir ECONOMY_DESIGN.md, section Boutique.
+--   RequiredLevel (facultatif) : niveau actuel minimum pour l'acheter
+--   Tab = "Powers"  : rangé dans l'onglet 🌀 Pouvoirs de la boutique
+--                     (sinon chaque amélioration a son propre onglet)
 Config.Upgrades = {
 	Spring = {
 		DisplayName = "Ressorts",
@@ -112,6 +142,8 @@ Config.Upgrades = {
 			{ Cost = 7_000, Value = 1.10 },
 			{ Cost = 180_000, Value = 1.20 },
 			{ Cost = 320_000, Value = 1.35 },
+			-- Niveau 4 : les "bottes de saut", pour les îles célestes
+			{ Cost = 1_500_000, Value = 1.50 },
 		},
 	},
 	Speed = {
@@ -133,65 +165,66 @@ Config.Upgrades = {
 			{ Cost = 150_000, Value = 15 },
 			{ Cost = 220_000, Value = 25 },
 			{ Cost = 280_000, Value = 40 },
+			{ Cost = 500_000, Value = 60 }, -- rayon max
+		},
+	},
+	DoubleJump = {
+		DisplayName = "Double Saut",
+		Icon = "🪽",
+		Description = "Appuie encore sur Saut en l'air",
+		Tab = "Powers",
+		RequiredLevel = 15,
+		-- Value = 1 : possédé. La puissance du 2e saut est dans Config.DoubleJump.
+		Levels = {
+			{ Cost = 165_000, Value = 1 },
+		},
+	},
+	Vortex = {
+		DisplayName = "Vortex à pièces",
+		Icon = "🌀",
+		Description = "Aspire les pièces de toute la map",
+		Tab = "Powers",
+		-- Value = secondes entre deux aspirations automatiques.
+		-- Il aspire toutes les pièces disponibles des zones débloquées.
+		Levels = {
+			{ Cost = 900_000, Value = 120 },
 		},
 	},
 }
 
 -- Ordre d'affichage dans la boutique.
-Config.ShopOrder = { "Spring", "Speed", "Magnet" }
+Config.ShopOrder = { "Spring", "Speed", "Magnet", "DoubleJump", "Vortex" }
+
+-- Onglet qui regroupe les pouvoirs (améliorations avec Tab = "Powers").
+Config.PowersTab = {
+	Title = "🌀 Pouvoirs",
+	Subtitle = "Capacités spéciales : achat unique",
+}
+
+-- Double saut : vitesse verticale du 2e saut = JumpPower × PowerFactor.
+Config.DoubleJump = {
+	PowerFactor = 0.9,
+	MinDelay = 0.15, -- secondes en l'air avant de pouvoir redécoller
+}
 
 -- Valeur "sans amélioration" de chaque effet.
 Config.UpgradeDefaults = {
 	Spring = 1,
 	Speed = 1,
 	Magnet = 5, -- rayon de base : il faut presque toucher la pièce
+	DoubleJump = 0, -- 0 = pas de double saut
+	Vortex = 0, -- 0 = pas de vortex
 }
 
----------------------------------------------------------------------
--- COSMÉTIQUES (purement visuels, voir Modules/Cosmetics.lua)
----------------------------------------------------------------------
-
--- Trois familles, chacune avec son onglet dans la boutique :
---   Config.Trails      ✨ traînées derrière le perso pendant les sauts
---   Config.Hats        🎩 chapeaux posés sur la tête
---   Config.JumpBursts  💥 effet de particules au moment du saut
--- Achat unique avec les pièces, puis équiper / retirer gratuitement.
--- Tout est créé par le serveur : les autres joueurs le voient aussi.
--- Aucun effet sur le jeu. Les Id sont écrits dans les sauvegardes :
--- on peut changer un nom ou un prix, mais pas un Id.
-
--- Réglages communs des traînées.
-Config.TrailSettings = {
-	-- true : la traînée n'apparaît que quand le joueur est en l'air.
-	-- false : elle reste visible tout le temps (aussi en marchant).
-	OnlyWhileJumping = true,
-	Width = 1.8, -- hauteur du ruban, en studs, pour un perso de taille 1
-}
-
--- TRAÎNÉES
---   Colors        : dégradé du début (près du perso) à la fin du ruban
---   Lifetime      : durée de vie du ruban en secondes (= sa longueur)
---   LightEmission : 0 = mat, 1 = très lumineux
---   Texture       : "Sparkle" pour un ruban étoilé (facultatif)
-Config.Trails = {
-	{
-		Id = "TrailPink",
-		Name = "Rose",
-		Icon = "🌸",
-		Description = "Un ruban rose bonbon",
-		Cost = 3_000,
-		Lifetime = 0.5,
-		LightEmission = 0.3,
-		Colors = { Color3.fromRGB(255, 190, 220), Color3.fromRGB(255, 105, 180), Color3.fromRGB(230, 60, 150) },
-	},
+-- Cosmétiques de la boutique (onglet ✨) : traînées derrière le perso.
+-- Achat unique, puis équiper / retirer gratuitement. Aucun effet de jeu.
+Config.Cosmetics = {
 	{
 		Id = "TrailRainbow",
 		Name = "Arc-en-ciel",
 		Icon = "🌈",
 		Description = "Une traînée multicolore",
 		Cost = 5_000,
-		Lifetime = 0.9,
-		LightEmission = 0.5,
 		Colors = {
 			Color3.fromRGB(255, 70, 70),
 			Color3.fromRGB(255, 200, 60),
@@ -201,203 +234,30 @@ Config.Trails = {
 		},
 	},
 	{
-		Id = "TrailStars",
-		Name = "Étoiles",
-		Icon = "⭐",
-		Description = "Une pluie d'étoiles scintillantes",
-		Cost = 20_000,
-		Lifetime = 0.8,
-		LightEmission = 1,
-		Texture = "Sparkle",
-		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 240, 150), Color3.fromRGB(255, 200, 80) },
-	},
-	{
 		Id = "TrailFire",
-		Name = "Feu",
+		Name = "Flammes",
 		Icon = "🔥",
-		Description = "Laisse une traînée de flammes",
+		Description = "Laisse une traînée de feu",
 		Cost = 40_000,
-		Lifetime = 0.45,
-		LightEmission = 0.9,
 		Colors = { Color3.fromRGB(255, 240, 120), Color3.fromRGB(255, 120, 30), Color3.fromRGB(200, 30, 20) },
 	},
 	{
 		Id = "TrailIce",
-		Name = "Glace",
+		Name = "Givre",
 		Icon = "❄️",
 		Description = "Une traînée glacée",
 		Cost = 150_000,
-		Lifetime = 0.7,
-		LightEmission = 0.6,
 		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 230, 255), Color3.fromRGB(60, 140, 255) },
 	},
 	{
-		Id = "TrailLightning",
-		Name = "Foudre",
-		Icon = "⚡",
-		Description = "Un éclair bref et aveuglant",
-		Cost = 250_000,
-		Lifetime = 0.25,
-		LightEmission = 1,
-		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 250, 120), Color3.fromRGB(90, 160, 255) },
-	},
-	{
-		Id = "TrailGold",
-		Name = "Doré",
-		Icon = "🏆",
-		Description = "De l'or pur dans ton sillage",
-		Cost = 400_000,
-		Lifetime = 1,
-		LightEmission = 0.8,
-		Colors = { Color3.fromRGB(255, 250, 200), Color3.fromRGB(255, 205, 50), Color3.fromRGB(190, 120, 20) },
-	},
-	{
-		Id = "TrailGalaxy", -- (ancien nom : Galaxie)
-		Name = "Cosmique",
+		Id = "TrailGalaxy",
+		Name = "Galaxie",
 		Icon = "🌌",
-		Description = "Les étoiles te suivent, très longtemps",
+		Description = "Les étoiles te suivent",
 		Cost = 500_000,
-		Lifetime = 1.4,
-		LightEmission = 0.9,
-		Texture = "Sparkle",
-		Colors = { Color3.fromRGB(255, 120, 230), Color3.fromRGB(140, 70, 255), Color3.fromRGB(40, 40, 140) },
+		Colors = { Color3.fromRGB(255, 120, 230), Color3.fromRGB(140, 70, 255), Color3.fromRGB(20, 20, 80) },
 	},
 }
-
--- Ancien nom de la liste (avant l'ajout des chapeaux et des effets).
-Config.Cosmetics = Config.Trails
-
--- CHAPEAUX : construits avec des parts simples par Cosmetics.lua
--- (Shape = nom du modèle dans ce module). Colors sert à l'icône de la
--- boutique et aux couleurs principales du chapeau.
-Config.Hats = {
-	{
-		Id = "HatStar",
-		Name = "Étoile",
-		Icon = "⭐",
-		Description = "Une étoile qui brille au-dessus de ta tête",
-		Cost = 25_000,
-		Shape = "Star",
-		Colors = { Color3.fromRGB(255, 235, 90), Color3.fromRGB(255, 180, 40) },
-	},
-	{
-		Id = "HatTopHat",
-		Name = "Haut de forme",
-		Icon = "🎩",
-		Description = "La classe, tout simplement",
-		Cost = 60_000,
-		Shape = "TopHat",
-		Colors = { Color3.fromRGB(30, 30, 36), Color3.fromRGB(200, 40, 50) },
-	},
-	{
-		Id = "HatKnight",
-		Name = "Casque de Chevalier",
-		Icon = "⚔️",
-		Description = "Un heaume d'acier avec son panache",
-		Cost = 120_000,
-		Shape = "Knight",
-		Colors = { Color3.fromRGB(170, 175, 190), Color3.fromRGB(200, 40, 50) },
-	},
-	{
-		Id = "HatHalo",
-		Name = "Auréole",
-		Icon = "😇",
-		Description = "Un anneau de lumière qui flotte",
-		Cost = 200_000,
-		Shape = "Halo",
-		Colors = { Color3.fromRGB(255, 245, 170), Color3.fromRGB(255, 215, 80) },
-	},
-	{
-		Id = "HatCrown",
-		Name = "Couronne",
-		Icon = "👑",
-		Description = "Pour les rois du saut",
-		Cost = 350_000,
-		Shape = "Crown",
-		Colors = { Color3.fromRGB(255, 205, 50), Color3.fromRGB(220, 40, 70) },
-	},
-}
-
--- EFFETS DE SAUT : petite explosion de particules aux pieds du joueur
--- au moment où il décolle (jouée par CosmeticsClient chez chaque
--- joueur). À ne pas confondre avec Config.JumpEffects plus bas, qui
--- sont les particules de hauteur, automatiques et gratuites.
---   Cost = 0      : effet de départ, possédé par tout le monde
---   Texture       : "Smoke", "Sparkle" ou "Fire"
---   Count         : nombre de particules par saut
---   Size / Speed / Lifetime : pour un perso de taille 1
---   Spread        : angle du cône en degrés (180 = dans tous les sens)
---   Rise          : accélération verticale (négatif = retombe)
-Config.JumpBursts = {
-	{
-		Id = "BurstNormal",
-		Name = "Normal",
-		Icon = "💨",
-		Description = "Un petit nuage de poussière",
-		Cost = 0,
-		Texture = "Smoke",
-		Colors = { Color3.fromRGB(235, 230, 220), Color3.fromRGB(200, 195, 185) },
-		Count = 8,
-		Size = 1.2,
-		Speed = 6,
-		Lifetime = 0.5,
-		Spread = 80,
-		Rise = 2,
-		LightEmission = 0,
-	},
-	{
-		Id = "BurstCloud",
-		Name = "Nuage",
-		Icon = "☁️",
-		Description = "Décolle sur un gros nuage blanc",
-		Cost = 10_000,
-		Texture = "Smoke",
-		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(215, 235, 255) },
-		Count = 26,
-		Size = 3,
-		Speed = 9,
-		Lifetime = 1.1,
-		Spread = 85,
-		Rise = 3,
-		LightEmission = 0.2,
-	},
-	{
-		Id = "BurstStars",
-		Name = "Explosion d'étoiles",
-		Icon = "🌟",
-		Description = "Des étoiles jaillissent dans tous les sens",
-		Cost = 50_000,
-		Texture = "Sparkle",
-		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 235, 110), Color3.fromRGB(255, 170, 60) },
-		Count = 40,
-		Size = 1.3,
-		Speed = 22,
-		Lifetime = 0.9,
-		Spread = 180,
-		Rise = -25,
-		LightEmission = 1,
-	},
-	{
-		Id = "BurstFlame",
-		Name = "Flamme",
-		Icon = "🔥",
-		Description = "Décolle comme une fusée",
-		Cost = 100_000,
-		Texture = "Fire",
-		Colors = { Color3.fromRGB(255, 245, 150), Color3.fromRGB(255, 130, 30), Color3.fromRGB(190, 30, 20) },
-		Count = 34,
-		Size = 2.2,
-		Speed = 12,
-		Lifetime = 0.7,
-		Spread = 35,
-		Rise = 14,
-		LightEmission = 0.9,
-		Light = Color3.fromRGB(255, 140, 40), -- flash de lumière au décollage
-	},
-}
-
--- Effet de saut de départ (porté par les nouveaux joueurs).
-Config.DefaultJumpBurst = "BurstNormal"
 
 -- AURAS : effet lumineux autour du personnage, vu par TOUS les joueurs
 -- (créé par le serveur, voir Modules/Auras.lua). Aucun effet de jeu.
@@ -408,6 +268,22 @@ Config.DefaultJumpBurst = "BurstNormal"
 -- Quand une nouvelle aura de niveau se débloque, elle est équipée
 -- automatiquement (sauf si le joueur porte une aura achetée).
 -- Texture : "Fire", "Sparkle" ou "Smoke" (textures fournies par Roblox).
+--
+-- Mesh (facultatif) : une forme 3D (faite dans Blender, dossier blender/)
+-- qui entoure le personnage EN PLUS des particules. Auras.lua cherche,
+-- dans cet ordre :
+--   1) une MeshPart nommée Mesh.Name dans ReplicatedStorage.AuraMeshes
+--      (le .fbx importé dans Studio, voir blender/README.md)
+--   2) Mesh.MeshId ("rbxassetid://...") si tu l'as rempli
+--   3) sinon une forme de secours construite avec des Parts (Mesh.Fallback),
+--      pour que l'aura marche avant même l'import des .fbx.
+--   Size     : taille de la mesh pour un personnage x1 (× sa taille réelle).
+--              Ce sont les dimensions exactes des .fbx de blender/export
+--              (X, hauteur, Z) : garde-les si tu ne changes pas les scripts.
+--   Offset   : décalage depuis le centre du corps (× taille), Y = vers le haut
+--   Tilt     : inclinaison en degrés (X, Y, Z)
+--   Spin     : rotation en degrés / seconde autour de l'axe vertical
+--   Bob      : petite oscillation verticale (studs, × taille), 0 = aucune
 Config.Auras = {
 	{
 		Id = "AuraBreeze",
@@ -491,6 +367,108 @@ Config.Auras = {
 		Light = 14,
 	},
 	{
+		Id = "AuraHalo",
+		Name = "Halo céleste",
+		Icon = "😇",
+		Description = "Débloquée au niveau 22",
+		RequiredLevel = 22,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 230, 140) },
+		Rate = 18,
+		Size = 0.5,
+		Rise = 1,
+		Light = 10,
+		Mesh = {
+			Name = "AuraHalo",
+			-- MeshId = "rbxassetid://0000000000", -- colle ici l'ID après l'import de AuraHalo.fbx
+			Fallback = "Halo",
+			Size = Vector3.new(3.06, 0.12, 3.06),
+			Offset = Vector3.new(0, 3.4, 0),
+			Tilt = Vector3.new(8, 0, 0),
+			Spin = 45,
+			Bob = 0.15,
+			Color = Color3.fromRGB(255, 225, 120),
+			Transparency = 0.1,
+		},
+	},
+	{
+		Id = "AuraTorus",
+		Name = "Tore d'énergie",
+		Icon = "💫",
+		Description = "Débloquée au niveau 25",
+		RequiredLevel = 25,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(200, 250, 255), Color3.fromRGB(80, 220, 255) },
+		Rate = 30,
+		Size = 0.6,
+		Rise = 2,
+		Light = 12,
+		Mesh = {
+			Name = "AuraTorus",
+			-- MeshId = "rbxassetid://0000000000", -- ID de AuraTorus.fbx
+			Fallback = "Torus",
+			Size = Vector3.new(5.7, 0.46, 5.7),
+			Offset = Vector3.new(0, -0.6, 0),
+			Tilt = Vector3.new(0, 0, 0),
+			Spin = 120,
+			Bob = 0.4,
+			Color = Color3.fromRGB(90, 230, 255),
+			Transparency = 0.15,
+		},
+	},
+	{
+		Id = "AuraSpiral",
+		Name = "Spirale",
+		Icon = "🌪️",
+		Description = "Débloquée au niveau 28",
+		RequiredLevel = 28,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 200, 250), Color3.fromRGB(255, 90, 200), Color3.fromRGB(140, 60, 255) },
+		Rate = 40,
+		Size = 0.6,
+		Rise = 5,
+		Spin = 200,
+		Light = 12,
+		Mesh = {
+			Name = "AuraSpiral",
+			-- MeshId = "rbxassetid://0000000000", -- ID de AuraSpiral.fbx
+			Fallback = "Spiral",
+			Size = Vector3.new(5, 6.94, 4.8),
+			Offset = Vector3.new(0, 0.2, 0),
+			Tilt = Vector3.new(0, 0, 0),
+			Spin = 160,
+			Bob = 0,
+			Color = Color3.fromRGB(255, 120, 220),
+			Transparency = 0.2,
+		},
+	},
+	{
+		Id = "AuraCosmicRing",
+		Name = "Anneau cosmique",
+		Icon = "🪐",
+		Description = "Débloquée au niveau 30 (max)",
+		RequiredLevel = 30,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 110, 255), Color3.fromRGB(60, 80, 255) },
+		Rate = 50,
+		Size = 0.7,
+		Rise = 1,
+		Spin = 120,
+		Light = 16,
+		Mesh = {
+			Name = "AuraCosmicRing",
+			-- MeshId = "rbxassetid://0000000000", -- ID de AuraCosmicRing.fbx
+			Fallback = "CosmicRing",
+			Size = Vector3.new(7.5, 0.6, 7.3),
+			Offset = Vector3.new(0, 0.3, 0),
+			Tilt = Vector3.new(22, 0, 10),
+			Spin = 60,
+			Bob = 0.25,
+			Color = Color3.fromRGB(170, 110, 255),
+			Transparency = 0.1,
+		},
+	},
+	{
 		Id = "AuraShadow",
 		Name = "Ombre",
 		Icon = "🌑",
@@ -535,8 +513,10 @@ Config.Auras = {
 -- un joueur plus petit ne peut physiquement pas le franchir.
 -- En plus, une barrière à l'entrée ne laisse passer que les joueurs
 -- assez grands (le client la rend traversable, voir SizeGates.client.lua).
--- Au bout : un coffre qui donne RewardMinutes de revenu estimé
--- (une fois toutes les RewardCooldown secondes).
+-- Au bout : un panneau "FÉLICITATIONS" et des pièces à ramasser
+-- (FinishCoins pièces de valeur FinishPickupValue, comme les pièces au
+-- sol des zones : elles réapparaissent et l'Aimant / le Vortex marchent).
+-- Seuls les joueurs assez grands peuvent les ramasser.
 Config.SizeCourses = {
 	Direction = Vector3.new(1, 0, 1).Unit, -- sud-est
 	Distance = 85, -- distance hub -> barrière d'entrée (l'escalier est avant)
@@ -551,8 +531,8 @@ Config.SizeCourses = {
 			RequiredLevel = 4, -- taille x1.45
 			Blocks = 4,
 			BlockSize = 10,
-			RewardMinutes = 3,
-			RewardCooldown = 180,
+			FinishCoins = 6,
+			FinishPickupValue = 4,
 			Color = Color3.fromRGB(110, 220, 90),
 		},
 		{
@@ -560,8 +540,8 @@ Config.SizeCourses = {
 			RequiredLevel = 11, -- taille x2.50
 			Blocks = 3,
 			BlockSize = 13,
-			RewardMinutes = 5,
-			RewardCooldown = 180,
+			FinishCoins = 6,
+			FinishPickupValue = 8,
 			Color = Color3.fromRGB(255, 150, 40),
 		},
 		{
@@ -569,8 +549,8 @@ Config.SizeCourses = {
 			RequiredLevel = 17, -- taille x3.40
 			Blocks = 2,
 			BlockSize = 16,
-			RewardMinutes = 8,
-			RewardCooldown = 180,
+			FinishCoins = 6,
+			FinishPickupValue = 14,
 			Color = Color3.fromRGB(190, 90, 255),
 		},
 	},
@@ -608,7 +588,8 @@ Config.DailyReward = {
 -- REBIRTH (renaissance)
 ---------------------------------------------------------------------
 
--- Au niveau 20, le joueur peut renaître : niveau, XP, taille, pièces
+-- Dès le niveau 20, le joueur peut renaître (il peut aussi continuer
+-- jusqu'au niveau 30 avant) : niveau, XP, taille, pièces
 -- et améliorations repartent à zéro, mais chaque rebirth donne un
 -- multiplicateur permanent x1.25 sur tous les gains (cumulatif :
 -- 1 rebirth = x1.25, 2 = x1.56, 3 = x1.95, ...).
@@ -661,6 +642,61 @@ Config.Zones = {
 		Color = Color3.fromRGB(190, 90, 255),
 		Direction = Vector3.new(-1, 0, 0), -- ouest
 	},
+}
+
+-- ÎLES CÉLESTES : 3 zones de saut flottantes pour les niveaux 22, 25, 28.
+-- Elles sont dans le ciel, au-dessus des diagonales libres de la map
+-- (pas de place au sol : étang au nord-est, parcours de géants au
+-- sud-est, grotte au sud-ouest). On y monte par un PORTAIL posé dans
+-- le hub (Modules/Map/SkyIslands.lua) ; pour redescendre, portail
+-- retour sur l'île, ou on saute dans le vide (pas de dégâts de chute).
+--   Direction / Distance : position au-dessus de la map (depuis le hub)
+--   Height               : hauteur du dessus de l'île
+--   Radius               : rayon de la plateforme
+--   PadBoost, PickupValue: comme les zones au sol
+Config.SkyZones = {
+	{
+		Name = "Aurore",
+		Label = "Île Aurore",
+		RequiredLevel = 22,
+		PadBoost = 340, -- ≈295 studs
+		PickupValue = 15,
+		Color = Color3.fromRGB(80, 255, 190),
+		Direction = Vector3.new(-1, 0, -1).Unit, -- nord-ouest
+		Distance = 120,
+		Height = 90,
+		Radius = 30,
+	},
+	{
+		Name = "Tempete",
+		Label = "Île Tempête",
+		RequiredLevel = 25,
+		PadBoost = 430, -- ≈470 studs
+		PickupValue = 22,
+		Color = Color3.fromRGB(255, 225, 70),
+		Direction = Vector3.new(1, 0, -1).Unit, -- nord-est (au-dessus de l'étang)
+		Distance = 130,
+		Height = 130,
+		Radius = 30,
+	},
+	{
+		Name = "Olympe",
+		Label = "Mont Olympe",
+		RequiredLevel = 28,
+		PadBoost = 520, -- ≈690 studs
+		PickupValue = 30,
+		Color = Color3.fromRGB(255, 255, 255),
+		Direction = Vector3.new(-1, 0, 1).Unit, -- sud-ouest (devant la grotte)
+		Distance = 140,
+		Height = 170,
+		Radius = 30,
+	},
+}
+
+-- Portails du hub vers les îles (un par île, sur la diagonale de l'île).
+Config.SkyPortals = {
+	HubDistance = 33, -- distance hub -> portail (juste derrière les spawns)
+	Cooldown = 2, -- secondes entre deux téléportations
 }
 
 -- Dimensions générales de la map (en studs), partagées par MapBuilder,
@@ -758,8 +794,12 @@ Config.SFX = {
 	LevelUp = { Id = "", Volume = 0.55, Speed = 1 },
 	FanfareNote = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.5, Speed = 1 },
 	FanfareSpeeds = { 1, 1.26, 1.5, 2 },
-	-- Récompense au bout d'un parcours de géant
-	Chest = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.9 },
+	-- Arrivée d'un parcours de géant (panneau FÉLICITATIONS)
+	CourseFinish = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.9 },
+	-- Double saut, aspiration du Vortex, portail des îles célestes
+	DoubleJump = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.4, Speed = 1.5 },
+	Vortex = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.6, Speed = 0.45 },
+	Portal = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.5, Speed = 0.7 },
 }
 
 -- Musique de fond (boucle, non positionnelle). Roblox ne livre AUCUNE
@@ -972,15 +1012,34 @@ function Config.GetWalkSpeed(level: number, speedLevel: number?): number
 		* Config.GetUpgradeValue("Speed", speedLevel or 0)
 end
 
--- Meilleure zone débloquée à ce niveau.
+-- Meilleure zone débloquée à ce niveau (îles célestes comprises).
 function Config.GetBestZone(level: number)
 	local best = Config.Zones[1]
-	for _, zone in Config.Zones do
-		if level >= zone.RequiredLevel then
-			best = zone
+	for _, list in { Config.Zones, Config.SkyZones } do
+		for _, zone in list do
+			if level >= zone.RequiredLevel and zone.RequiredLevel >= best.RequiredLevel then
+				best = zone
+			end
 		end
 	end
 	return best
+end
+
+-- Centre du dessus d'une île céleste.
+function Config.GetSkyZoneCenter(zone): Vector3
+	return zone.Direction * zone.Distance + Vector3.new(0, Config.Map.GroundY + zone.Height, 0)
+end
+
+-- Zone (au sol ou île céleste) qui se débloque pile à ce niveau, ou nil.
+function Config.GetZoneUnlockedAt(level: number)
+	for _, list in { Config.Zones, Config.SkyZones } do
+		for _, zone in list do
+			if zone.RequiredLevel == level then
+				return zone
+			end
+		end
+	end
+	return nil
 end
 
 -- Revenu estimé (pièces / minute) d'un joueur moyen sans amélioration.
@@ -1025,29 +1084,14 @@ function Config.GetDayNumber(timestamp: number?): number
 	return math.floor((timestamp or os.time()) / Config.DailyReward.SecondsPerDay)
 end
 
-local function findById(list, id)
-	for _, item in list do
+-- Cosmétique par Id (nil si inconnu).
+function Config.GetCosmetic(id: string)
+	for _, item in Config.Cosmetics do
 		if item.Id == id then
 			return item
 		end
 	end
 	return nil
-end
-
--- Traînée par Id (nil si inconnue).
-function Config.GetTrail(id: string)
-	return findById(Config.Trails, id)
-end
-Config.GetCosmetic = Config.GetTrail -- ancien nom
-
--- Chapeau par Id (nil si inconnu).
-function Config.GetHat(id: string)
-	return findById(Config.Hats, id)
-end
-
--- Effet de saut par Id (nil si inconnu).
-function Config.GetJumpBurst(id: string)
-	return findById(Config.JumpBursts, id)
 end
 
 -- Aura par Id (nil si inconnue).

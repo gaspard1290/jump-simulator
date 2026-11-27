@@ -8,8 +8,9 @@
 	  - gérer les montées de niveau et faire grandir le personnage
 	  - séries de sauts (Streaks), défis quotidiens, classement mondial,
 	    effets visuels de saut (voir les modules du même nom)
-	  - gérer la boutique (Ressorts, Vitesse, Aimant à pièces)
-	  - pièces à ramasser, récompense journalière, rebirth
+	  - gérer la boutique (Ressorts, Vitesse, Aimant, Double Saut, Vortex)
+	  - pièces à ramasser (+ Vortex), récompense journalière, rebirth
+	  - portails vers les îles célestes (SkyPortals)
 
 	Anti-triche : le client dit "j'ai sauté de X studs", mais le serveur
 	garde l'historique de la hauteur réelle du personnage sur les
@@ -31,8 +32,7 @@ local Leaderboard = require(script.Parent.Modules.Leaderboard)
 local JumpEffects = require(script.Parent.Modules.JumpEffects)
 local CoinSpawner = require(script.Parent.Modules.CoinSpawner)
 local Auras = require(script.Parent.Modules.Auras)
-local Cosmetics = require(script.Parent.Modules.Cosmetics)
-local SizeCourseRewards = require(script.Parent.Modules.SizeCourseRewards)
+local SkyPortals = require(script.Parent.Modules.SkyPortals)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local JumpCompleted: RemoteEvent = Remotes:WaitForChild("JumpCompleted")
@@ -47,14 +47,15 @@ local ClaimDaily: RemoteFunction = Remotes:WaitForChild("ClaimDaily")
 local RebirthRemote: RemoteFunction = Remotes:WaitForChild("Rebirth")
 local CoinCollected: RemoteEvent = Remotes:WaitForChild("CoinCollected")
 local AuraUnlocked: RemoteEvent = Remotes:WaitForChild("AuraUnlocked")
-local SizeCourseReward: RemoteEvent = Remotes:WaitForChild("SizeCourseReward")
+local Notify: RemoteEvent = Remotes:WaitForChild("Notify")
 
 ---------------------------------------------------------------------
 -- Historique de hauteur (anti-triche)
 ---------------------------------------------------------------------
 
--- Fenêtre d'observation : un saut avec le plus gros pad dure ~3 s.
-local HISTORY_WINDOW = 8
+-- Fenêtre d'observation : un saut avec le plus gros pad (Mont Olympe +
+-- Ressorts 4) dure ~8 s, on garde de la marge.
+local HISTORY_WINDOW = 12
 -- Marge tolérée entre la mesure client et la mesure serveur (latence).
 local HEIGHT_TOLERANCE = 3
 
@@ -126,8 +127,6 @@ local function applyCharacter(player: Player)
 		if unlocked then
 			AuraUnlocked:FireClient(player, unlocked.Id)
 		end
-		-- Traînée, chapeau et effet de saut, eux aussi à la nouvelle taille
-		Cosmetics.Apply(player)
 	end
 end
 
@@ -190,7 +189,7 @@ end)
 Shop.Init({ applyCharacter = applyCharacter, pushStats = pushStats })
 
 -- Menu boutique (RemoteEvent) : le client envoie l'Id de l'objet
--- (amélioration de Config.Upgrades ou cosmétique : Config.Trails, Config.Hats, Config.JumpBursts),
+-- (amélioration de Config.Upgrades ou cosmétique de Config.Cosmetics),
 -- le serveur répond avec ShopResult(succès, message, Id).
 local lastPurchase: { [Player]: number } = {}
 ShopPurchase.OnServerEvent:Connect(function(player: Player, itemId: any)
@@ -244,6 +243,9 @@ CoinSpawner.Start({
 	getRadius = function(player: Player)
 		return Config.GetUpgradeValue("Magnet", PlayerData.GetUpgradeLevel(player, "Magnet"))
 	end,
+	getVortexInterval = function(player: Player)
+		return Config.GetUpgradeValue("Vortex", PlayerData.GetUpgradeLevel(player, "Vortex"))
+	end,
 	onCollect = function(player: Player, baseValue: number)
 		local amount = math.max(1, math.floor(baseValue * PlayerData.GetCoinMultiplier(player)))
 		local oldLevel, newLevel = PlayerData.AddEarnings(player, amount)
@@ -254,22 +256,32 @@ CoinSpawner.Start({
 		end
 		pushStats(player)
 	end,
+	-- Vortex : toutes les pièces aspirées d'un coup, un seul message
+	onVortex = function(player: Player, baseValue: number, count: number)
+		local amount = math.max(1, math.floor(baseValue * PlayerData.GetCoinMultiplier(player)))
+		local oldLevel, newLevel = PlayerData.AddEarnings(player, amount)
+		CoinCollected:FireClient(player, amount)
+		Notify:FireClient(player, "🌀 Vortex", string.format("%d pièces aspirées : +%s", count, Config.FormatNumber(amount)), "Vortex")
+		if newLevel > oldLevel then
+			applyCharacter(player)
+			LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
+		end
+		pushStats(player)
+	end,
 })
 
 ---------------------------------------------------------------------
--- Parcours de géants (coffre au bout de chaque parcours)
+-- Portails des îles célestes
 ---------------------------------------------------------------------
 
-SizeCourseRewards.Start({
+SkyPortals.Start({
 	getLevel = PlayerData.GetLevel,
-	onReward = function(player: Player, course, minutes: number)
-		local data = PlayerData.Get(player)
-		local level = PlayerData.GetLevel(player)
-		local amount = Config.RoundNice(minutes * Config.EstimateCoinsPerMinute(level, data and data.Rebirths or 0))
-		-- Pièces bonus : dépensables mais sans XP (comme les défis).
-		PlayerData.AddBonusCoins(player, amount)
-		SizeCourseReward:FireClient(player, course.Name, amount)
-		pushStats(player)
+	onTeleport = function(player: Player)
+		-- La montée (ou la descente) de la téléportation n'est pas un saut.
+		heightHistory[player] = {}
+	end,
+	notify = function(player: Player, title: string, text: string, sfxName: string?)
+		Notify:FireClient(player, title, text, sfxName)
 	end,
 })
 
@@ -287,7 +299,8 @@ local function onCharacterAdded(player: Player, character: Model)
 		player.CharacterAppearanceLoaded:Wait()
 	end
 	if player.Character == character then
-		applyCharacter(player) -- pose aussi l'aura et les cosmétiques
+		applyCharacter(player)
+		Shop.ApplyTrail(player)
 	end
 end
 

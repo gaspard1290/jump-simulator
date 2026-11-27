@@ -1,0 +1,10 @@
+Jump Simulator v2 : fichier à SUPPRIMER de ton projet
+(un zip ne peut pas effacer de fichier tout seul)
+
+  src/ServerScriptService/Modules/SizeCourseRewards.lua   (ancien système de coffres)
+
+Plus aucun script ne l'utilise (GameServer ne le charge plus), mais
+supprime-le pour garder le projet propre : Rojo retirera le module de Studio.
+
+Tout le reste : copie le contenu de ce zip par-dessus ton dossier
+jump-simulator/ (les fichiers sont aux mêmes chemins).

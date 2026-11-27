@@ -21,20 +21,15 @@ local PlayerData = {}
 local DEFAULT_DATA = {
 	Coins = 0, -- monnaie dépensable
 	XP = 0, -- gagnée depuis la dernière renaissance (détermine le niveau)
-	Upgrades = { Spring = 0, Speed = 0, Magnet = 0 }, -- niveaux achetés en boutique
+	Upgrades = { Spring = 0, Speed = 0, Magnet = 0, DoubleJump = 0, Vortex = 0 }, -- niveaux achetés en boutique
 	Rebirths = 0, -- nombre de renaissances (multiplicateur permanent)
 	BestJump = 0, -- record de hauteur en studs
 	TotalJumps = 0,
 	OwnedTrails = {}, -- [IdTraînée] = true (cosmétiques achetés)
 	EquippedTrail = "", -- Id de la traînée portée ("" = aucune)
-	OwnedHats = {}, -- [IdChapeau] = true (chapeaux achetés)
-	EquippedHat = "", -- Id du chapeau porté ("" = aucun)
-	OwnedJumpBursts = {}, -- [IdEffet] = true (effets de saut achetés)
-	EquippedJumpBurst = Config.DefaultJumpBurst, -- effet de saut utilisé
 	OwnedAuras = {}, -- [IdAura] = true (auras de boutique achetées)
 	EquippedAura = "", -- Id de l'aura portée ("" = aucune)
 	AuraAutoLevel = 0, -- plus haute aura de niveau déjà équipée automatiquement
-	SizeCourseClaims = {}, -- [nom du parcours] = os.time() du dernier coffre
 
 	-- Statistiques (ajoutées en v2, voir migrate())
 	TotalCoinsEarned = 0, -- toutes les pièces gagnées à vie (sauts + défis)
@@ -97,6 +92,8 @@ local function reconcile(data: { [string]: any }, defaults: { [string]: any })
 			data.Upgrades = { Spring = math.min(data.SpringLevel, Config.GetUpgradeMaxLevel("Spring")) }
 		end
 		data.SpringLevel = nil
+		-- Les coffres des parcours de géants ont été retirés (v2).
+		data.SizeCourseClaims = nil
 	end
 
 	for key, value in defaults do
@@ -347,10 +344,18 @@ function PlayerData.BuyUpgrade(player: Player, upgradeId: string): (boolean, str
 	if not cost then
 		return false, "Niveau maximum atteint"
 	end
+	-- Certaines améliorations demandent un niveau minimum (Double Saut : 15).
+	local level = Config.GetLevelFromXP(data.XP)
+	if upgrade.RequiredLevel and level < upgrade.RequiredLevel then
+		return false, "Atteins le niveau " .. upgrade.RequiredLevel .. " pour débloquer " .. upgrade.DisplayName
+	end
 	if not PlayerData.Spend(player, cost) then
 		return false, "Pas assez de pièces"
 	end
 	data.Upgrades[upgradeId] = current + 1
+	if #upgrade.Levels == 1 then
+		return true, upgrade.DisplayName .. " débloqué !"
+	end
 	return true, upgrade.DisplayName .. " niveau " .. (current + 1) .. " !"
 end
 
@@ -450,8 +455,11 @@ function PlayerData.GetSnapshot(player: Player)
 	local shop = {}
 	for _, upgradeId in Config.ShopOrder do
 		local current = data.Upgrades[upgradeId]
+		local required = Config.Upgrades[upgradeId].RequiredLevel
 		shop[upgradeId] = {
 			Level = current,
+			RequiredLevel = required, -- nil = pas de niveau minimum
+			Locked = required ~= nil and level < required,
 			MaxLevel = Config.GetUpgradeMaxLevel(upgradeId),
 			Cost = Config.GetUpgradeCost(upgradeId, current), -- nil au max
 			Value = Config.GetUpgradeValue(upgradeId, current),
@@ -485,10 +493,6 @@ function PlayerData.GetSnapshot(player: Player)
 		NextLevelXP = Config.LevelThresholds[level + 1], -- nil au niveau max
 		OwnedTrails = table.clone(data.OwnedTrails),
 		EquippedTrail = data.EquippedTrail,
-		OwnedHats = table.clone(data.OwnedHats),
-		EquippedHat = data.EquippedHat,
-		OwnedJumpBursts = table.clone(data.OwnedJumpBursts),
-		EquippedJumpBurst = data.EquippedJumpBurst,
 		OwnedAuras = table.clone(data.OwnedAuras),
 		EquippedAura = data.EquippedAura,
 		MaxLevel = data.MaxLevel, -- les auras de niveau se débloquent avec lui

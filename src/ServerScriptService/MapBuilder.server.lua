@@ -23,6 +23,7 @@
 	      SecretZone  : la Grotte de Cristal (niveau 5+) derrière une cascade
 	      Ambience    : sons d'ambiance et particules par zone
 	      SizeCourses : parcours de géants au sud-est (taille minimale)
+	      SkyIslands  : 3 îles célestes (niveaux 22, 25, 28) + portails du hub
 	    Le cycle jour/nuit, la pluie et le brouillard sont gérés côté
 	    client (Environment.client.lua) à partir de WorldCycle.server.lua.
 
@@ -918,6 +919,7 @@ require(MapModules.Decorations).Build(Map)
 require(MapModules.SecretZone).Build(Map)
 require(MapModules.Ambience).Build(Map)
 SizeCourses.Build(Map)
+require(MapModules.SkyIslands).Build(Map)
 
 -- Signale aux scripts client que la map est prête.
 Map:SetAttribute("Built", true)

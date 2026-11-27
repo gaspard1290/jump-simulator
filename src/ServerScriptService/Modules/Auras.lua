@@ -15,8 +15,23 @@
 	d'émission aux particules (forme boîte, émission en surface).
 	L'aura est reconstruite après chaque changement de taille, pour que
 	les particules suivent la taille du personnage.
+
+	Auras 3D (champ Mesh dans Config.Auras) : en plus des particules,
+	une forme (halo, tore, spirale, anneau cosmique) faite dans Blender
+	(dossier blender/ du projet). On prend, dans l'ordre :
+	  1) ReplicatedStorage.AuraMeshes.<Mesh.Name> : la MeshPart importée
+	     depuis le .fbx (ou un Model qui en contient une)
+	  2) Mesh.MeshId : chargé une fois au démarrage avec
+	     AssetService:CreateMeshPartAsync
+	  3) une forme de secours en Parts néon (Mesh.Fallback), pour que
+	     l'aura existe même avant l'import des .fbx
+	Les pièces de la forme sont soudées avec des Weld (tag "AuraSpin") :
+	AuraSpin.client.lua les fait tourner / flotter en local, c'est fluide
+	et ça ne coûte rien au serveur.
 ]]
 
+local AssetService = game:GetService("AssetService")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -32,6 +47,11 @@ local TEXTURES = {
 }
 
 local AURA_PART = "AuraPart"
+local MESH_FOLDER = "AuraMeshes" -- dans ReplicatedStorage (à créer dans Studio)
+local SPIN_TAG = "AuraSpin"
+
+-- MeshParts chargées depuis Mesh.MeshId : [MeshId] = MeshPart, ou false si échec.
+local loadedMeshes: { [string]: any } = {}
 
 local function colorSequence(colors: { Color3 }): ColorSequence
 	if #colors == 1 then
@@ -82,6 +102,187 @@ local function clear(character: Model)
 	if old then
 		old:Destroy()
 	end
+end
+
+---------------------------------------------------------------------
+-- Formes 3D (auras Blender)
+---------------------------------------------------------------------
+
+-- MeshPart importée dans Studio : ReplicatedStorage.AuraMeshes.<Name>.
+-- L'import d'un .fbx donne souvent un Model qui contient la MeshPart :
+-- on accepte les deux.
+local function findImportedMesh(mesh): MeshPart?
+	local folder = ReplicatedStorage:FindFirstChild(MESH_FOLDER)
+	local found = folder and folder:FindFirstChild(mesh.Name)
+	if not found then
+		return nil
+	end
+	if found:IsA("MeshPart") then
+		return found
+	end
+	return found:FindFirstChildWhichIsA("MeshPart", true)
+end
+
+-- Règle une pièce de la forme : néon, sans collision ni masse.
+local function styleShapePart(p: BasePart, mesh)
+	p.Name = "AuraShape"
+	p.Material = Enum.Material.Neon
+	p.Color = mesh.Color or Color3.new(1, 1, 1)
+	p.Transparency = mesh.Transparency or 0
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Massless = true
+	p.Anchored = false
+end
+
+-- Soude une pièce au HumanoidRootPart. pivot = centre + inclinaison de la
+-- forme ; localCF = place de la pièce dans la forme. Le client
+-- (AuraSpin.client.lua) recalcule C0 = bob × pivot × rotation × localCF.
+local function attach(root: BasePart, holder: BasePart, p: BasePart, pivot: CFrame, localCF: CFrame, mesh, s: number)
+	p.CFrame = root.CFrame * pivot * localCF
+	p.Parent = holder
+	local weld = Instance.new("Weld")
+	weld.Name = "AuraWeld"
+	weld.Part0 = root
+	weld.Part1 = p
+	weld.C0 = pivot * localCF
+	weld:SetAttribute("Pivot", pivot)
+	weld:SetAttribute("Local", localCF)
+	weld:SetAttribute("Spin", mesh.Spin or 0)
+	weld:SetAttribute("Bob", (mesh.Bob or 0) * s)
+	weld.Parent = p
+	if (mesh.Spin or 0) ~= 0 or (mesh.Bob or 0) ~= 0 then
+		CollectionService:AddTag(weld, SPIN_TAG)
+	end
+end
+
+local function newPart(shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	if shape then
+		p.Shape = shape
+	end
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
+-- Anneau horizontal de "count" segments, rayon r. width(theta) donne
+-- l'épaisseur du segment. Appelle add(part, localCF) pour chacun.
+local function ring(r: number, count: number, height: number, width: (number) -> number, add)
+	local length = 2 * math.pi * r / count * 1.08 -- léger recouvrement
+	for i = 0, count - 1 do
+		local theta = i / count * math.pi * 2
+		local pos = Vector3.new(math.cos(theta) * r, 0, math.sin(theta) * r)
+		local tangent = Vector3.new(-math.sin(theta), 0, math.cos(theta))
+		local p = newPart()
+		local w = width(theta)
+		p.Size = Vector3.new(w, height, length)
+		add(p, CFrame.lookAt(pos, pos + tangent))
+	end
+end
+
+local function ball(position: Vector3, diameter: number, add)
+	local p = newPart(Enum.PartType.Ball)
+	p.Size = Vector3.one * diameter
+	add(p, CFrame.new(position))
+end
+
+-- Formes de secours : même encombrement que les .fbx de blender/
+-- (Mesh.Size), construites avec des Parts néon.
+local FALLBACKS = {
+	-- Anneau plat au-dessus de la tête + 8 rayons
+	Halo = function(size: Vector3, _s: number, add)
+		local r = size.X / 2 * 0.66
+		local t = math.max(size.Y, 0.08 * s)
+		ring(r, 20, t, function()
+			return t * 1.6
+		end, add)
+		for i = 0, 7 do
+			local theta = i / 8 * math.pi * 2
+			local dir = Vector3.new(math.cos(theta), 0, math.sin(theta))
+			local len = size.X / 2 - r
+			local pos = dir * (r + len / 2)
+			local p = newPart()
+			p.Size = Vector3.new(t * 0.6, t * 0.6, len)
+			add(p, CFrame.lookAt(pos, pos + dir))
+		end
+	end,
+
+	-- Tore ondulé autour de la taille
+	Torus = function(size: Vector3, _s: number, add)
+		local r = size.X / 2 * 0.86
+		local t = size.Y * 0.6
+		ring(r, 28, t, function(theta)
+			return t * (1 + 0.45 * math.sin(theta * 8))
+		end, add)
+	end,
+
+	-- Double hélice de perles qui se resserre vers le haut
+	Spiral = function(size: Vector3, s: number, add)
+		local steps = 22
+		for strand = 0, 1 do
+			for i = 0, steps - 1 do
+				local t = i / (steps - 1)
+				local angle = strand * math.pi + t * 2.5 * math.pi * 2
+				local r = size.X / 2 * (0.92 - 0.36 * t)
+				local pos = Vector3.new(math.cos(angle) * r, (t - 0.5) * size.Y * 0.95, math.sin(angle) * r)
+				ball(pos, (0.42 - 0.26 * t) * s, add)
+			end
+		end
+	end,
+
+	-- Anneau de planète + étoiles + 3 petites planètes
+	CosmicRing = function(size: Vector3, s: number, add)
+		local r = size.X / 2 * 0.8
+		ring(r, 30, size.Y * 0.2, function()
+			return 0.5 * s
+		end, add)
+		for i = 0, 9 do
+			local theta = i / 10 * math.pi * 2 + 0.2
+			ball(Vector3.new(math.cos(theta) * r, 0.05 * s, math.sin(theta) * r), 0.28 * s, add)
+		end
+		local outer = size.X / 2 * 0.96
+		for i = 0, 2 do
+			local theta = i / 3 * math.pi * 2 + 0.9
+			ball(Vector3.new(math.cos(theta) * outer, 0, math.sin(theta) * outer), 0.6 * s, add)
+		end
+	end,
+}
+
+-- Ajoute la forme 3D de l'aura, à la taille s du personnage.
+local function buildMesh(root: BasePart, holder: BasePart, s: number, mesh)
+	local tilt = mesh.Tilt or Vector3.zero
+	local offset = (mesh.Offset or Vector3.zero) * s
+	local pivot = CFrame.new(offset) * CFrame.Angles(math.rad(tilt.X), math.rad(tilt.Y), math.rad(tilt.Z))
+	local size = (mesh.Size or Vector3.new(4, 0.5, 4)) * s
+
+	-- 1) / 2) Vraie mesh (importée ou chargée par MeshId)
+	local template: MeshPart? = findImportedMesh(mesh)
+	if not template and mesh.MeshId then
+		local loaded = loadedMeshes[mesh.MeshId]
+		if loaded then
+			template = loaded :: MeshPart
+		end
+	end
+	if template then
+		local p = template:Clone()
+		p.Size = size
+		styleShapePart(p, mesh)
+		attach(root, holder, p, pivot, CFrame.identity, mesh, s)
+		return
+	end
+
+	-- 3) Forme de secours en Parts
+	local fallback = FALLBACKS[mesh.Fallback or ""]
+	if not fallback then
+		return
+	end
+	fallback(size, s, function(p: BasePart, localCF: CFrame)
+		styleShapePart(p, mesh)
+		attach(root, holder, p, pivot, localCF, mesh, s)
+	end)
 end
 
 -- Construit l'aura sur le personnage, à sa taille actuelle.
@@ -166,6 +367,11 @@ local function build(character: Model, aura)
 		light.Shadows = false
 		light.Parent = holder
 	end
+
+	-- Forme 3D (Blender) autour du personnage
+	if aura.Mesh then
+		buildMesh(root, holder, s, aura.Mesh)
+	end
 end
 
 -- (Re)pose l'aura équipée sur le personnage actuel.
@@ -221,5 +427,25 @@ function Auras.Use(player: Player, aura): (boolean, string)
 	Auras.Apply(player)
 	return true, aura.Icon .. " Aura " .. aura.Name .. " équipée !"
 end
+
+-- Charge une fois les MeshId remplis dans Config (si pas de MeshPart
+-- importée dans ReplicatedStorage.AuraMeshes). En tâche de fond : tant
+-- que ce n'est pas chargé, l'aura utilise sa forme de secours.
+task.spawn(function()
+	for _, aura in Config.Auras do
+		local mesh = aura.Mesh
+		if mesh and mesh.MeshId and mesh.MeshId ~= "" and not findImportedMesh(mesh) and loadedMeshes[mesh.MeshId] == nil then
+			local ok, result = pcall(function()
+				return AssetService:CreateMeshPartAsync(mesh.MeshId)
+			end)
+			if ok and result then
+				loadedMeshes[mesh.MeshId] = result
+			else
+				loadedMeshes[mesh.MeshId] = false
+				warn("[Auras] Impossible de charger la mesh", mesh.MeshId, "pour", aura.Id, ":", result)
+			end
+		end
+	end
+end)
 
 return Auras

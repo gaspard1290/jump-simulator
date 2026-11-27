@@ -159,6 +159,40 @@ function Minimap.new(screenGui: ScreenGui)
 		self.zoneMarkers[zone.Name] = { circle = circle, lock = lockLabel, name = nameLabel, zone = zone }
 	end
 
+	-- Îles célestes (dans le ciel : cercle plus clair, bord pointillé = blanc fin)
+	for _, zone in Config.SkyZones do
+		local center = Config.GetSkyZoneCenter(zone)
+		local zx, zy = toMap(center.X, center.Z)
+		local circle = create("Frame", {
+			Name = "Sky" .. zone.Name,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(zx, zy),
+			Size = UDim2.fromScale(studs(zone.Radius * 2), studs(zone.Radius * 2)),
+			BackgroundColor3 = zone.Color,
+			ZIndex = 3,
+			Parent = map,
+		}, { UIKit.round(), stroke(Color3.fromRGB(200, 230, 255), 1) })
+		local nameLabel = label({
+			Text = "☁️" .. zone.Name,
+			Size = UDim2.fromScale(1.3, 0.32),
+			Position = UDim2.fromScale(-0.15, 0.18),
+			MaxTextSize = 12,
+			StrokeThickness = 1.5,
+			ZIndex = 3,
+			Parent = circle,
+		})
+		local lockLabel = label({
+			Text = "🔒 " .. zone.RequiredLevel,
+			Size = UDim2.fromScale(1, 0.32),
+			Position = UDim2.fromScale(0, 0.52),
+			MaxTextSize = 12,
+			StrokeThickness = 1.5,
+			ZIndex = 3,
+			Parent = circle,
+		})
+		self.zoneMarkers["Sky" .. zone.Name] = { circle = circle, lock = lockLabel, name = nameLabel, zone = zone }
+	end
+
 	-- Repère "N" pour le nord
 	label({
 		AnchorPoint = Vector2.new(0.5, 0),
