@@ -15,6 +15,10 @@
 	  [♻️ 2  •  gains x1.56]    ← rebirths (si au moins 1)
 
 	Plus la hauteur du saut en direct, en haut au centre.
+
+	v3 : la carte niveau + barre est masquée (SHOW_LEVEL_CARD), la grande
+	barre XPBar en bas au centre la remplace. La pastille des rebirths
+	affiche le rang (Config.RebirthTiers) dans sa couleur.
 ]]
 
 local Players = game:GetService("Players")
@@ -30,6 +34,8 @@ local StatsHud = {}
 StatsHud.__index = StatsHud
 
 local WIDTH = 250
+-- v3 : la barre d'XP est maintenant en bas au centre (XPBar.lua).
+local SHOW_LEVEL_CARD = false
 
 function StatsHud.new(screenGui: ScreenGui)
 	local self = setmetatable({}, StatsHud)
@@ -99,6 +105,7 @@ function StatsHud.new(screenGui: ScreenGui)
 		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = 0.15,
 		LayoutOrder = 2,
+		Visible = SHOW_LEVEL_CARD,
 		Parent = root,
 	}, { corner(14), stroke(C.White, 2, 0.3) })
 	self.levelScale = create("UIScale", { Parent = levelCard })
@@ -315,7 +322,16 @@ function StatsHud:update(stats)
 	-- Rebirths
 	local rebirths = stats.Rebirths or 0
 	self.rebirthPill.Visible = rebirths > 0
-	self.rebirthText.Text = string.format("♻️ %d  •  gains x%.2f", rebirths, stats.RebirthMultiplier or 1)
+	local tier = Config.GetRebirthTier(rebirths)
+	self.rebirthPill.BackgroundColor3 = tier.Color
+	self.rebirthText.Text = string.format(
+		"%s %s  •  ♻️ %d/%d  •  x%.2f",
+		tier.Icon,
+		tier.Name,
+		rebirths,
+		Config.Rebirth.MaxRebirths,
+		stats.RebirthMultiplier or 1
+	)
 end
 
 return StatsHud

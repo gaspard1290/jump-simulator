@@ -33,6 +33,8 @@ local JumpEffects = require(script.Parent.Modules.JumpEffects)
 local CoinSpawner = require(script.Parent.Modules.CoinSpawner)
 local Auras = require(script.Parent.Modules.Auras)
 local SkyPortals = require(script.Parent.Modules.SkyPortals)
+local LevelUpFx = require(script.Parent.Modules.LevelUpFx)
+local RebirthAura = require(script.Parent.Modules.RebirthAura)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local JumpCompleted: RemoteEvent = Remotes:WaitForChild("JumpCompleted")
@@ -127,6 +129,27 @@ local function applyCharacter(player: Player)
 		if unlocked then
 			AuraUnlocked:FireClient(player, unlocked.Id)
 		end
+		-- Aura de renaissance (couleur du rang, v3)
+		RebirthAura.Apply(player, data.Rebirths)
+	end
+end
+
+-- Taille inchangée : on ne règle que saut / vitesse (fin du boost de level up).
+local function refreshMovement(player: Player)
+	local data = PlayerData.Get(player)
+	if data then
+		CharacterScaler.Apply(player, PlayerData.GetLevel(player), data.Upgrades)
+	end
+end
+
+LevelUpFx.Init({ refreshMovement = refreshMovement })
+
+-- Montée de niveau : le personnage grandit, boost de saut + effets (v3).
+local function onLevelChanged(player: Player, oldLevel: number, newLevel: number)
+	if newLevel > oldLevel then
+		applyCharacter(player)
+		LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
+		LevelUpFx.OnLevelUp(player, oldLevel, newLevel)
 	end
 end
 
@@ -173,11 +196,8 @@ JumpCompleted.OnServerEvent:Connect(function(player: Player, reportedHeight: any
 	-- 6) Défis du jour (peut verser des pièces bonus)
 	DailyChallenges.OnJump(player, height, reward, streak)
 
-	-- 7) Montée de niveau → le personnage grandit !
-	if newLevel > oldLevel then
-		applyCharacter(player)
-		LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
-	end
+	-- 7) Montée de niveau → le personnage grandit, boost de saut, effets
+	onLevelChanged(player, oldLevel, newLevel)
 
 	pushStats(player)
 end)
@@ -228,8 +248,12 @@ end
 RebirthRemote.OnServerInvoke = function(player: Player)
 	local ok, message = PlayerData.Rebirth(player)
 	if ok then
-		applyCharacter(player) -- le personnage redevient petit
+		applyCharacter(player) -- le personnage redevient petit (+ nouvelle couleur d'aura)
 		pushStats(player)
+		local data = PlayerData.Get(player)
+		if data then
+			LevelUpFx.OnRebirth(player, data.Rebirths)
+		end
 	end
 	return ok, message
 end
@@ -250,10 +274,7 @@ CoinSpawner.Start({
 		local amount = math.max(1, math.floor(baseValue * PlayerData.GetCoinMultiplier(player)))
 		local oldLevel, newLevel = PlayerData.AddEarnings(player, amount)
 		CoinCollected:FireClient(player, amount)
-		if newLevel > oldLevel then
-			applyCharacter(player)
-			LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
-		end
+		onLevelChanged(player, oldLevel, newLevel)
 		pushStats(player)
 	end,
 	-- Vortex : toutes les pièces aspirées d'un coup, un seul message
@@ -262,10 +283,7 @@ CoinSpawner.Start({
 		local oldLevel, newLevel = PlayerData.AddEarnings(player, amount)
 		CoinCollected:FireClient(player, amount)
 		Notify:FireClient(player, "🌀 Vortex", string.format("%d pièces aspirées : +%s", count, Config.FormatNumber(amount)), "Vortex")
-		if newLevel > oldLevel then
-			applyCharacter(player)
-			LevelUp:FireClient(player, newLevel, Config.GetScaleForLevel(newLevel))
-		end
+		onLevelChanged(player, oldLevel, newLevel)
 		pushStats(player)
 	end,
 })
@@ -335,6 +353,7 @@ Players.PlayerRemoving:Connect(function(player)
 	PlayerData.Release(player)
 	Streaks.Reset(player)
 	JumpEffects.Remove(player)
+	LevelUpFx.Remove(player)
 	heightHistory[player] = nil
 	lastRewardTime[player] = nil
 	lastPurchase[player] = nil

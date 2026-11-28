@@ -8,6 +8,10 @@
 	niveau est suffisant. Le niveau est vérifié ICI, par le serveur :
 	un exploit qui toucherait le portail sans le niveau ne part pas.
 
+	Attribut optionnel "Notice" : texte affiché à l'arrivée (sinon
+	"Saute du bord pour redescendre !"). SkyPortals.Teleport est public
+	(utilisé par le Royaume Céleste).
+
 	Après une téléportation, GameServer remet à zéro l'historique de
 	hauteur du joueur (sinon la montée de 90+ studs compterait comme un
 	saut).
@@ -57,6 +61,31 @@ local function onTouched(pad: BasePart, hit: BasePart)
 		return
 	end
 	lastUse[player] = now
+	SkyPortals.Teleport(player, destination)
+	if label ~= "Hub" then
+		local notice = pad:GetAttribute("Notice")
+		hooks.notify(player, "☁️ " .. label, typeof(notice) == "string" and notice or "Saute du bord pour redescendre !", "Portal")
+	end
+end
+
+-- Téléporte le personnage en "destination" (point au sol) et remet à
+-- zéro son historique de hauteur. Utilisé par les portails et par le
+-- Royaume Céleste (SkyWorld.server.lua) pour ramener un joueur tombé.
+function SkyPortals.Teleport(player: Player, destination: Vector3)
+	local character = player.Character
+	if not character or not hooks then
+		return
+	end
+	-- Avec StreamingEnabled, on charge d'abord la zone d'arrivée chez le
+	-- client (le Royaume Céleste est à 1 600 studs de haut).
+	if workspace.StreamingEnabled then
+		pcall(function()
+			player:RequestStreamAroundAsync(destination, 5)
+		end)
+		if player.Character ~= character or not character.Parent then
+			return
+		end
+	end
 	-- On pose le perso au-dessus du sol d'arrivée (plus haut s'il est géant),
 	-- en gardant son orientation horizontale.
 	local scale = character:GetScale()
@@ -72,9 +101,6 @@ local function onTouched(pad: BasePart, hit: BasePart)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	hooks.onTeleport(player)
-	if label ~= "Hub" then
-		hooks.notify(player, "☁️ " .. label, "Saute du bord pour redescendre !", "Portal")
-	end
 end
 
 -- callbacks = { getLevel(player), onTeleport(player), notify(player, title, text, sfx) }

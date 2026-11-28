@@ -17,20 +17,23 @@
 	  { Kind = "Meteors", Targets, Start, Delay, Radius, Color, From }
 	  { Kind = "Knockback", Velocity }      (au joueur touché seulement)
 	  { Kind = "Hit", Position }
+	Les dégâts (niveau + rebirths, combos, critiques), les attaques
+	(onde de choc, projectiles, charge, tornades), la rage et les primes
+	sont dans BossCombat.lua (réglages : Shared/BossCombatConfig).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FantasyBosses = require(ReplicatedStorage.Shared.Fantasy.FantasyBosses)
 local EventUtil = require(script.Parent.EventUtil)
 local PlayerData = require(script.Parent.Parent.Modules.PlayerData)
 local Auras = require(script.Parent.Parent.Modules.Auras)
+local BossCombat = require(script.Parent.BossCombat)
+local BossCombatConfig = require(ReplicatedStorage.Shared.BossCombatConfig)
 
 local FantasyBoss = {}
 
@@ -200,6 +203,20 @@ local function buildFight(def, rig, origin: CFrame)
 		CastShadow = false,
 	}, model)
 
+	-- Hitbox de la tête : on peut aussi sauter sur la tête du boss
+	-- (moins de dégâts que le point faible). Ne bloque pas les joueurs.
+	if rig.HeadTop then
+		newPart({
+			Name = "Hitbox",
+			Size = Vector3.new(9, 6, 9) * scale,
+			CFrame = origin * CFrame.new(rig.HeadTop * scale - Vector3.new(0, 2.5 * scale, 0)),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		}, model)
+	end
+
 	-- 4 jump pads d'évènement autour du boss.
 	for i = 1, 4 do
 		local angle = (i / 4) * math.pi * 2 + math.pi / 4
@@ -236,139 +253,18 @@ local function buildFight(def, rig, origin: CFrame)
 	return model, weak, fill, hpLabel
 end
 
-local function showDamage(position: Vector3, damage: number, color: Color3)
-	local anchor = Instance.new("Attachment")
-	anchor.WorldPosition = position
-	anchor.Parent = workspace.Terrain
-
-	local billboard = Instance.new("BillboardGui")
-	billboard.Size = UDim2.fromScale(9, 4.5)
-	billboard.AlwaysOnTop = true
-	billboard.LightInfluence = 0
-	billboard.StudsOffsetWorldSpace = Vector3.new(rng:NextInteger(-4, 4), 4, 0)
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.TextColor3 = color
-	label.TextStrokeTransparency = 0
-	label.Text = "-" .. damage
-	label.Parent = billboard
-	billboard.Parent = anchor
-
-	TweenService:Create(billboard, TweenInfo.new(0.8), {
-		StudsOffsetWorldSpace = billboard.StudsOffsetWorldSpace + Vector3.new(0, 7, 0),
-	}):Play()
-	TweenService:Create(label, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-	}):Play()
-	Debris:AddItem(anchor, 0.9)
-end
-
----------------------------------------------------------------------
--- Attaques
----------------------------------------------------------------------
-
--- Hauteur des pieds d'un joueur (le HumanoidRootPart est à ~3 studs du sol pour un perso x1).
-local function feetY(root: BasePart): number
-	local character = root.Parent :: Model
-	return root.Position.Y - 3 * character:GetScale()
-end
-
-local function knock(player: Player, direction: Vector3, strength: Vector3)
-	local flat = Vector3.new(direction.X, 0, direction.Z)
-	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.new(1, 0, 0)
-	EventUtil.Remote:FireClient(player, "BossFX", { Kind = "Knockback", Velocity = flat * strength.X + Vector3.new(0, strength.Y, 0) })
-end
-
--- Onde de choc : anneau qui s'élargit au sol. On l'évite en sautant.
-local function shockwave(def, center: Vector3, isAlive: () -> boolean)
-	local start = workspace:GetServerTimeNow()
-	EventUtil.Remote:FireAllClients("BossFX", {
-		Kind = "Shockwave",
-		Origin = center,
-		Start = start,
-		Speed = def.WaveSpeed,
-		Radius = def.WaveRadius,
-		Color = def.Color,
-	})
-	local touched: { [Player]: boolean } = {}
-	local previous = 0
-	while isAlive() do
-		local radius = (workspace:GetServerTimeNow() - start) * def.WaveSpeed
-		if radius > def.WaveRadius then
-			break
-		end
-		for _, player in Players:GetPlayers() do
-			local root = EventUtil.GetAliveRoot(player)
-			if root and not touched[player] then
-				local offset = root.Position - center
-				local distance = Vector3.new(offset.X, 0, offset.Z).Magnitude
-				-- L'anneau vient de passer sur le joueur depuis la dernière vérification.
-				if distance <= radius and distance >= previous - def.WaveWidth then
-					touched[player] = true
-					if feetY(root) < center.Y + def.WaveHeight then
-						knock(player, offset, def.WaveKnock)
-					end
-				end
-			end
-		end
-		previous = radius
-		task.wait(0.05)
-	end
-end
-
--- Projectiles : un cercle d'alerte sous chaque joueur proche + quelques-uns au hasard.
-local function meteors(def, model: Model, center: Vector3, from: Vector3, isAlive: () -> boolean)
-	local targets = {}
-	for _, player in Players:GetPlayers() do
-		local root = EventUtil.GetAliveRoot(player)
-		if root and (root.Position - center).Magnitude < 170 then
-			-- Vise là où le joueur sera dans une demi-seconde.
-			local v = root.AssemblyLinearVelocity
-			table.insert(targets, Vector3.new(root.Position.X + v.X * 0.5, center.Y, root.Position.Z + v.Z * 0.5))
-		end
-	end
-	local extra = if model:GetAttribute("Rage") then def.RageMeteorExtra else def.MeteorExtra
-	for _ = 1, extra do
-		local angle = rng:NextNumber(0, math.pi * 2)
-		local distance = rng:NextNumber(def.PadRadius * 0.6, def.ArenaRadius * 1.5)
-		table.insert(targets, center + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance))
-	end
-	EventUtil.Remote:FireAllClients("BossFX", {
-		Kind = "Meteors",
-		Targets = targets,
-		Start = workspace:GetServerTimeNow(),
-		Delay = def.MeteorDelay,
-		Radius = def.MeteorRadius,
-		Color = def.Color,
-		From = from,
-	})
-	task.wait(def.MeteorDelay)
-	if not isAlive() then
-		return
-	end
-	for _, player in Players:GetPlayers() do
-		local root = EventUtil.GetAliveRoot(player)
-		if root then
-			for _, target in targets do
-				local offset = root.Position - target
-				local flat = Vector3.new(offset.X, 0, offset.Z)
-				if flat.Magnitude <= def.MeteorRadius and feetY(root) < target.Y + 14 then
-					knock(player, if flat.Magnitude > 0.5 then flat else root.Position - center, def.MeteorKnock)
-					break
-				end
-			end
-		end
-	end
-end
-
 ---------------------------------------------------------------------
 -- Combat
 ---------------------------------------------------------------------
+
+-- Attaques du boss, dans l'ordre (redéfinissable par boss : champ Attacks).
+-- Anim = animation Blender jouée, Event = moment de l'animation où l'attaque part.
+local ATTACKS = {
+	Shockwave = { Anim = "Attack1", Event = "Impact", Fallback = 1.1, Text = "Attack1Text" },
+	Meteors = { Anim = "Attack2", Event = "Cast", Fallback = 0.9, Text = "Attack2Text" },
+	Charge = { Anim = "Attack1", Event = "Impact", Fallback = 1.1, Text = "ChargeText" },
+	Tornado = { Anim = "Attack2", Event = "Cast", Fallback = 0.9, Text = "TornadoText" },
+}
 
 -- Lance le combat contre le boss `id`. ATTEND la fin. Renvoie true s'il a été battu.
 function FantasyBoss.Run(id: string): boolean
@@ -389,17 +285,24 @@ function FantasyBoss.Run(id: string): boolean
 	local model, weak, fill, hpLabel = buildFight(def, rig, origin)
 	local arenaTop = ground + Vector3.new(0, 1, 0)
 
-	local maxHP = def.BaseHP + def.HPPerPlayer * #Players:GetPlayers()
-	local hp = maxHP
-	local raging = false
+	local fight = BossCombat.Start({
+		Name = def.Name,
+		Title = def.Title,
+		Color = def.Color,
+		BarColor = def.BarColor,
+		RageColor = def.RageColor,
+		BaseHP = def.BaseHP,
+		HPPerPlayer = def.HPPerPlayer,
+		Lifetime = def.Lifetime,
+		Center = arenaTop,
+	})
 	local busyUntil = 0 -- le boss joue une animation (attaque, rage) jusqu'à cette heure
 
-	local damageDone: { [Player]: number } = {}
 	local lastHit: { [Player]: number } = {}
 	local peakY: { [Player]: number } = {}
 
 	local function isAlive(): boolean
-		return hp > 0 and model.Parent ~= nil
+		return fight:IsAlive() and model.Parent ~= nil
 	end
 
 	local function play(name: string): number
@@ -417,10 +320,10 @@ function FantasyBoss.Run(id: string): boolean
 	end
 
 	local function refreshBar()
-		local ratio = math.clamp(hp / maxHP, 0, 1)
+		local ratio = math.clamp(fight.HP / fight.MaxHP, 0, 1)
 		fill.Size = UDim2.fromScale(ratio, 1)
-		fill.BackgroundColor3 = if raging then def.RageColor else def.BarColor
-		hpLabel.Text = string.format("%d / %d", math.max(0, math.ceil(hp)), maxHP)
+		fill.BackgroundColor3 = if fight.Raging then def.RageColor else def.BarColor
+		hpLabel.Text = string.format("%s / %s", BossCombat.FormatNumber(math.max(0, math.ceil(fight.HP))), BossCombat.FormatNumber(fight.MaxHP))
 	end
 	refreshBar()
 
@@ -438,8 +341,9 @@ function FantasyBoss.Run(id: string): boolean
 		end
 	end)
 
-	local touched = weak.Touched:Connect(function(hit: BasePart)
-		if hp <= 0 then
+	-- Attaque par saut : retomber sur le point faible (ou sur le dessus du corps).
+	local function onTouched(hit: BasePart, part: BasePart, damageScale: number)
+		if not fight:IsAlive() then
 			return
 		end
 		local character = hit:FindFirstAncestorOfClass("Model")
@@ -452,9 +356,10 @@ function FantasyBoss.Run(id: string): boolean
 		if now - (lastHit[player] or 0) < def.HitCooldown then
 			return
 		end
-		-- Il faut arriver PAR LE HAUT, et à portée réelle du point faible.
-		local offset = root.Position - weak.Position
-		if offset.Y < 0 or Vector3.new(offset.X, 0, offset.Z).Magnitude > def.WeakSpotRadius * def.Scale + 6 then
+		-- Il faut arriver PAR LE HAUT, et à portée réelle de la pièce.
+		local offset = root.Position - part.Position
+		local reach = math.max(part.Size.Y, part.Size.Z) / 2 + 6
+		if offset.Y < 0 or Vector3.new(offset.X, 0, offset.Z).Magnitude > reach then
 			return
 		end
 		local drop = (peakY[player] or root.Position.Y) - root.Position.Y
@@ -464,65 +369,109 @@ function FantasyBoss.Run(id: string): boolean
 		lastHit[player] = now
 		peakY[player] = nil
 
-		local bonus = math.min(def.MaxHeightBonus, drop * def.HeightBonusPerStud)
-		local damage = math.floor(def.Damage * (1 + bonus))
-		hp -= damage
-		damageDone[player] = (damageDone[player] or 0) + damage
+		local scaled = if damageScale == 1 then def else setmetatable({ Damage = def.Damage * damageScale }, { __index = def })
+		fight:Hit(player, drop, scaled, Vector3.new(root.Position.X, part.Position.Y + 3, root.Position.Z))
 		refreshBar()
-		showDamage(Vector3.new(root.Position.X, weak.Position.Y + 2, root.Position.Z), damage, def.Color)
 		model:SetAttribute("HitAt", workspace:GetServerTimeNow())
-		EventUtil.Remote:FireAllClients("BossFX", { Kind = "Hit", Position = weak.Position, Color = def.Color })
-	end)
+		EventUtil.Remote:FireAllClients("BossFX", { Kind = "Hit", Position = part.Position, Color = def.Color })
+	end
+
+	local connections = {
+		weak.Touched:Connect(function(hit: BasePart)
+			onTouched(hit, weak, 1)
+		end),
+	}
+	-- Le corps et la tête comptent aussi, mais font moins mal que le point faible.
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and (part.Name == "Body" or part.Name == "Hitbox") then
+			table.insert(
+				connections,
+				part.Touched:Connect(function(hit: BasePart)
+					onTouched(hit, part, def.BodyDamageScale)
+				end)
+			)
+		end
+	end
+
+	local function launch(attack: string, withAnim: boolean)
+		local info = ATTACKS[attack]
+		if not info then
+			return
+		end
+		local delay = 0.4
+		if withAnim then
+			busyUntil = os.clock() + play(info.Anim)
+			delay = eventTime(info.Anim, info.Event, info.Fallback)
+		end
+		local text = def[info.Text]
+		if text then
+			EventUtil.Announce(text, if fight.Raging then def.RageColor else def.Color, { Duration = 2.5, Chat = false })
+		end
+		fight:Spawn(function()
+			task.wait(delay)
+			if not isAlive() then
+				return
+			end
+			if attack == "Shockwave" then
+				fight:Shockwave(def, arenaTop)
+			elseif attack == "Meteors" then
+				local from = origin * ((rig.Mouth or rig.WeakSpot) * def.Scale)
+				fight:Meteors(def, arenaTop, from)
+			elseif attack == "Charge" then
+				fight:Charge(arenaTop, def.Charge)
+			elseif attack == "Tornado" then
+				fight:Tornadoes(arenaTop, def.ArenaRadius, def.Color, def.Tornado)
+			end
+		end)
+	end
 
 	-- Entrée en scène : pas d'attaque tant que l'animation Spawn n'est pas finie.
 	local spawnLength = anims.Spawn and anims.Spawn.Length or 0
 	busyUntil = os.clock() + spawnLength
 	local nextAttack = os.clock() + spawnLength + 4
+	local order = def.Attacks or { "Shockwave", "Meteors", "Charge", "Tornado" }
 	local attackIndex = 0
 	local deadline = os.clock() + def.Lifetime
 
-	while hp > 0 and os.clock() < deadline do
+	while isAlive() and os.clock() < deadline do
 		local now = os.clock()
 
-		-- Rage sous 50 % de vie (une seule fois).
-		if not raging and hp <= maxHP * def.RageAt and now >= busyUntil then
-			raging = true
+		-- Rage sous 50 % de vie (une seule fois) : rouge, plus rapide, attaques x2.
+		if not fight.Raging and fight.HP <= fight.MaxHP * def.RageAt and now >= busyUntil then
+			fight:SetRage(true)
 			model:SetAttribute("Rage", true)
 			refreshBar()
 			busyUntil = now + play("Rage")
 			nextAttack = busyUntil + 1.5
-			EventUtil.Announce(string.format("🔥 %s entre en rage ! Ses attaques s'accélèrent !", def.Name), def.RageColor, { Duration = 4, Chat = false })
+			EventUtil.Announce(string.format("🔥 %s entre en RAGE ! Attaques plus rapides et deux fois plus fortes !", def.Name), def.RageColor, { Duration = 4, Chat = false })
 		end
 
 		if now >= nextAttack and now >= busyUntil then
 			attackIndex += 1
-			local name = if attackIndex % 2 == 1 then "Attack1" else "Attack2"
-			busyUntil = now + play(name)
-			nextAttack = busyUntil + (if raging then def.RageAttackInterval else def.AttackInterval)
-			EventUtil.Announce(if name == "Attack1" then def.Attack1Text else def.Attack2Text, def.Color, { Duration = 2.5, Chat = false })
-			task.spawn(function()
-				if name == "Attack1" then
-					task.wait(eventTime(name, "Impact", 1.1))
-					if isAlive() then
-						shockwave(def, arenaTop, isAlive)
-					end
-				else
-					task.wait(eventTime(name, "Cast", 0.9))
-					if isAlive() then
-						local from = origin * ((rig.Mouth or rig.WeakSpot) * def.Scale)
-						meteors(def, model, arenaTop, from, isAlive)
-					end
+			local attack = order[(attackIndex - 1) % #order + 1]
+			launch(attack, true)
+			-- En rage, il enchaîne parfois une deuxième attaque en même temps.
+			if fight.Raging and rng:NextNumber() < BossCombatConfig.Rage.DoubleAttackChance then
+				local other = order[rng:NextInteger(1, #order)]
+				if other ~= attack then
+					launch(other, false)
 				end
-			end)
+			end
+			nextAttack = busyUntil + (if fight.Raging then def.RageAttackInterval else def.AttackInterval)
 		end
 		task.wait(0.1)
 	end
 
 	heartbeat:Disconnect()
-	touched:Disconnect()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
 	EventUtil.StopTimer("Boss")
 
-	if hp > 0 then
+	local won = fight.HP <= 0
+	local result = fight:Finish(won, def.ParticipantSeconds, def.MVPMultiplier)
+
+	if not won then
 		model:Destroy()
 		EventUtil.Announce(string.format("💨 %s est reparti... Il reviendra !", def.Name), def.Color)
 		return false
@@ -534,42 +483,21 @@ function FantasyBoss.Run(id: string): boolean
 	local deathLength = play("Death")
 	model:SetAttribute("Dead", true)
 
-	local mvp: Player? = nil
-	local mvpDamage = 0
-	for player, damage in damageDone do
-		if player.Parent and damage > mvpDamage then
-			mvp, mvpDamage = player, damage
-		end
-	end
-	local message = string.format("💥 %s est vaincu ! Pluie de pièces pour tout le monde !", def.Name)
-	if mvp then
-		message ..= string.format(" Meilleur attaquant : %s (%d dégâts)", mvp.DisplayName, mvpDamage)
-	end
-	EventUtil.Announce(message, def.Color, { Duration = 7 })
-
-	-- Prime + aura du boss pour ceux qui l'ont frappé.
+	-- Aura du boss pour ceux qui l'ont frappé.
 	local aura = def.AuraDrop and Config.GetAura(def.AuraDrop)
-	for player in damageDone do
-		if player.Parent then
-			local prime = EventUtil.IncomeFor(player, def.ParticipantSeconds)
-			if player == mvp then
-				prime *= def.MVPMultiplier
+	for player in fight.Damage do
+		local data = player.Parent and PlayerData.Get(player)
+		if aura and data and not data.OwnedAuras[aura.Id] then
+			data.OwnedAuras[aura.Id] = true
+			data.EquippedAura = aura.Id
+			Auras.Apply(player)
+			if Notify then
+				Notify:FireClient(player, aura.Icon .. " Aura " .. aura.Name, "Butin de " .. def.Name .. " : aura débloquée et équipée !", "LevelUp")
 			end
-			EventUtil.GiveBonus(player, prime)
-
-			local data = PlayerData.Get(player)
-			if aura and data and not data.OwnedAuras[aura.Id] then
-				data.OwnedAuras[aura.Id] = true
-				data.EquippedAura = aura.Id
-				Auras.Apply(player)
-				if Notify then
-					Notify:FireClient(player, aura.Icon .. " Aura " .. aura.Name, "Butin de " .. def.Name .. " : aura débloquée et équipée !", "LevelUp")
-				end
-				local snapshot = PlayerData.GetSnapshot(player)
-				local statsUpdated = Remotes:FindFirstChild("StatsUpdated")
-				if snapshot and statsUpdated then
-					statsUpdated:FireClient(player, snapshot)
-				end
+			local snapshot = PlayerData.GetSnapshot(player)
+			local statsUpdated = Remotes:FindFirstChild("StatsUpdated")
+			if snapshot and statsUpdated then
+				statsUpdated:FireClient(player, snapshot)
 			end
 		end
 	end
@@ -578,9 +506,14 @@ function FantasyBoss.Run(id: string): boolean
 		model:Destroy()
 	end)
 
-	EventUtil.StartTimer("BossRain", "💰 Butin de " .. def.Name, def.VictoryRainDuration)
+	-- Boss tué vite = pluie plus longue.
+	local rainDuration = def.VictoryRainDuration
+	if result.FastKill then
+		rainDuration = math.floor(rainDuration * (1 + (result.FastKill.Multiplier - 1) * 0.5))
+	end
+	EventUtil.StartTimer("BossRain", "💰 Butin de " .. def.Name, rainDuration)
 	EventUtil.RainCoins({
-		Duration = def.VictoryRainDuration,
+		Duration = rainDuration,
 		MapRate = 4,
 		PlayerRate = 3,
 		PlayerRadius = 35,
@@ -593,6 +526,7 @@ end
 -- Nettoyage après une erreur.
 function FantasyBoss.Cleanup()
 	EventUtil.StopTimer("Boss")
+	BossCombat.Cleanup()
 	for _, model in CollectionService:GetTagged(TAG) do
 		model:Destroy()
 	end

@@ -15,8 +15,10 @@
 	En plus, le boss attaque :
 	  Attack1  onde de choc au sol : il faut SAUTER par-dessus
 	  Attack2  projectiles : des cercles au sol préviennent, il faut en sortir
-	Un joueur touché est projeté en arrière (il ne perd rien).
-	Sous 50 % de vie, le boss entre en rage : attaques plus rapprochées.
+	  Charge   couloir rouge au sol puis ruée : en sortir ou sauter
+	  Tornado  tornades qui poursuivent les joueurs et les aspirent
+	Un joueur touché est projeté et perd des PV (sans mourir par défaut).
+	Sous 50 % de vie, le boss entre en rage : rouge, plus rapide, attaques x2.
 
 	Modèles : importer blender/export/fantasy/<Id>.fbx dans Studio et
 	ranger le Model dans ReplicatedStorage.BossMeshes (voir
@@ -42,6 +44,14 @@ FantasyBosses.Defaults = {
 	MaxHeightBonus = 2, -- plafond : x3
 	MinDrop = 3, -- chute minimale pour compter comme un saut
 	HitCooldown = 0.5,
+	BodyDamageScale = 0.6, -- sauter sur la tête / le corps : 60 % des dégâts du point faible
+	-- Dégâts finaux = Damage x hauteur x PUISSANCE (niveau + rebirths) x combo x critique :
+	-- voir Shared/BossCombatConfig.lua.
+
+	-- Ordre des attaques (Shockwave, Meteors, Charge, Tornado). Un boss peut avoir sa liste.
+	Attacks = { "Shockwave", "Meteors", "Charge", "Tornado" },
+	ChargeText = "Le boss charge ! Sortez du couloir rouge ou sautez !",
+	TornadoText = "Tornades ! Fuyez-les ou vous serez aspiré dans le ciel !",
 
 	PadBoost = 150, -- pads autour du boss (~57 studs)
 	PadRadius = 18, -- distance des pads au centre
@@ -87,6 +97,8 @@ FantasyBosses.List = {
 		Intro = "🐉 Ignarok descend sur le Volcan ! Sautez sur le cristal de son dos !",
 		Attack1Text = "Ignarok se cabre : sautez par-dessus l'onde de choc !",
 		Attack2Text = "Boules de feu ! Sortez des cercles !",
+		ChargeText = "Ignarok fonce sur vous ! Sortez du couloir de feu !",
+		TornadoText = "Tornades de flammes ! Ne vous laissez pas aspirer !",
 		ArenaRadius = 36,
 		PadRadius = 15,
 		WeakSpotRadius = 5.5,
@@ -105,6 +117,8 @@ FantasyBosses.List = {
 		Intro = "😈 Malgrath sort des abysses près du Cosmos ! Visez le cristal entre ses cornes !",
 		Attack1Text = "Malgrath abat son épée : sautez par-dessus l'onde de choc !",
 		Attack2Text = "Piliers de feu ! Sortez des cercles !",
+		ChargeText = "Malgrath charge, épée en avant ! Sortez du couloir !",
+		TornadoText = "Tourbillons des abysses ! Fuyez-les !",
 		ArenaRadius = 34,
 		PadRadius = 19,
 		BaseHP = 1100,
@@ -122,6 +136,9 @@ FantasyBosses.List = {
 		Intro = "🗿 Runark s'assemble près de la Prairie ! Visez sa couronne de cristal !",
 		Attack1Text = "Runark frappe le sol : sautez par-dessus l'onde de choc !",
 		Attack2Text = "Pluie de cristaux ! Sortez des cercles !",
+		ChargeText = "Runark roule vers vous ! Sautez ou écartez-vous !",
+		TornadoText = "Tempêtes arcaniques ! Ne vous laissez pas attraper !",
+		Tornado = { Count = 4, Speed = 12 }, -- plus lent mais plus de tornades
 		ArenaRadius = 34,
 		PadRadius = 20,
 		BaseHP = 1300,

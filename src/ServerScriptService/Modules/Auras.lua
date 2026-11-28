@@ -38,6 +38,11 @@
 	importé (AuraInferno, AuraGlacier...), les couches sont retrouvées par
 	leur nom à l'intérieur.
 
+	Auras du Pack Vent (champ Wind) : spirales de rubans dessinées par
+	chaque client (StarterPlayerScripts/WindAuras.client.lua, code dans
+	ReplicatedStorage.WindAuras). Ici on pose seulement l'attribut
+	"EquippedWindAura" sur le Player.
+
 	Auras de boss (champ BossDrop) : offertes en battant le boss
 	(Events/FantasyBoss.lua les ajoute à data.OwnedAuras).
 ]]
@@ -63,6 +68,7 @@ local TEXTURES = {
 local AURA_PART = "AuraPart"
 local MESH_FOLDER = "AuraMeshes" -- dans ReplicatedStorage (à créer dans Studio)
 local SPIN_TAG = "AuraSpin"
+local WIND_ATTRIBUTE = "EquippedWindAura" -- lu par WindAuras.client.lua (Pack Vent)
 
 -- MeshParts chargées depuis Mesh.MeshId : [MeshId] = MeshPart, ou false si échec.
 local loadedMeshes: { [string]: any } = {}
@@ -451,9 +457,14 @@ function Auras.Apply(player: Player)
 	clear(character)
 
 	local aura = Config.GetAura(data.EquippedAura)
+	local wind = ""
 	if aura and Auras.IsUnlocked(data, aura) then
 		build(character, aura)
+		wind = aura.Wind or ""
 	end
+	-- Pack Vent : les spirales sont dessinées par chaque client
+	-- (WindAuras.client.lua) d'après cet attribut, vu par tous.
+	player:SetAttribute(WIND_ATTRIBUTE, wind)
 	return unlocked
 end
 

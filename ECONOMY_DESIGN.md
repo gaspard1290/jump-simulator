@@ -13,7 +13,7 @@ modifie que ce fichier.
           │                          ▼
           └──── boutique (Ressorts, Vitesse, Aimant, Double Saut, Vortex)
                                      │
-   niveau 20 à 30 ──► REBIRTH : tout repart à zéro, gains x1,25 pour toujours
+   niveau 20 à 30 ──► REBIRTH : tout repart à zéro, +25 % de gains pour toujours (20 max)
 ```
 
 - **Pièces** : la monnaie qu'on dépense en boutique.
@@ -271,17 +271,29 @@ Au jour 7, le cadeau vaut 21 minutes de jeu, presque un achat de boutique.
   pour confirmer). On peut aussi continuer jusqu'au niveau 30 avant.
 - **Remis à zéro** : niveau, XP, taille, pièces, améliorations de la boutique.
 - **Gardé** : nombre de rebirths, record de saut, nombre de sauts, série journalière.
-- **Gain** : multiplicateur permanent **x1,25 par rebirth, cumulatif**
+- **Gain (v3)** : **+25 % de pièces par rebirth, additif**, 20 rebirths maximum
   (sur les sauts, les pièces au sol et le cadeau journalier).
+  Avant la v3 c'était x1,25 cumulatif : 20 rebirths auraient fait x87 et
+  cassé l'économie ; en additif on finit à x6.
+- Chaque rebirth donne un **rang** (`Config.RebirthTiers`) et une **aura de
+  renaissance** dans sa couleur (`Modules/RebirthAura.lua`), qui s'ajoute à
+  l'aura normale. Le rang 20 (Divin) est arc-en-ciel.
 
-| Rebirths | Multiplicateur | Temps jusqu'au niveau 20 (simulation) | Jusqu'au niveau 30 |
-|---:|---:|---:|---:|
-| 0 | x1,00 | 2 h 53 | 10 h 10 |
-| 1 | x1,25 | 2 h 19 | 8 h 08 |
-| 2 | x1,56 | 1 h 51 | 6 h 31 |
-| 3 | x1,95 | 1 h 29 | 5 h 12 |
-| 4 | x2,44 | 1 h 11 | |
-| 5 | x3,05 | 57 min | |
+| Rebirths | Rang | Multiplicateur | Temps jusqu'au niveau 20 (estimé) |
+|---:|:--|---:|---:|
+| 0 | ⚪ Débutant | x1,00 | 2 h 53 |
+| 1 | 🌱 Novice | x1,25 | 2 h 18 |
+| 2 | 🍃 Apprenti | x1,50 | 1 h 55 |
+| 3 | 🥉 Bronze | x1,75 | 1 h 39 |
+| 4 | 🥈 Argent | x2,00 | 1 h 26 |
+| 5 | 🥇 Or | x2,25 | 1 h 17 |
+| 10 | 💎 Diamant | x3,50 | 49 min |
+| 15 | 🏆 Champion | x4,75 | 36 min |
+| 19 | ☁️ Céleste | x5,75 | 30 min |
+| 20 | 👑 Divin | x6,00 | — (max) |
+
+Les 20 rebirths demandent environ **22 h** de jeu au total (simulation
+v2 divisée par le multiplicateur, sans compter le boost de level up).
 
 On remet aussi la boutique à zéro pour que les pièces gardent une
 utilité à chaque partie (sinon, après le 1er rebirth, il n'y aurait plus

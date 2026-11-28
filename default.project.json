@@ -10,6 +10,9 @@
       "Shared": {
         "$path": "src/ReplicatedStorage/Shared"
       },
+      "WindAuras": {
+        "$path": "src/ReplicatedStorage/WindAuras"
+      },
       "Remotes": {
         "$className": "Folder",
         "JumpCompleted": { "$className": "RemoteEvent" },

@@ -13,6 +13,10 @@
 	  - la couronne fait rebondir : on peut enchaîner les coups
 	  - plus on tombe de haut, plus le coup fait mal
 
+	Il se défend : tornades qui aspirent, éclairs (cercles au sol), coup
+	de tonnerre (onde à sauter). Sous 50 % de vie il entre en rage.
+	Dégâts, combos, critiques et primes : Events/BossCombat.lua.
+
 	À sa mort : pluie de pièces pour tout le monde, prime pour ceux qui
 	l'ont frappé (doublée pour le meilleur attaquant), annonce dans le chat.
 	S'il n'est pas battu à temps, il s'enfuit sans rien donner.
@@ -27,7 +31,11 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local EventUtil = require(script.Parent.EventUtil)
+local BossCombat = require(script.Parent.BossCombat)
+local BossCombatConfig = require(ReplicatedStorage.Shared.BossCombatConfig)
 
 ---------------------------------------------------------------------
 -- Réglages
@@ -51,6 +59,13 @@ local SETTINGS = {
 	MaxHeightBonus = 2, -- plafond : x3 au total
 	MinDrop = 3, -- chute minimale (studs) pour que ça compte comme un saut
 	HitCooldown = 0.5, -- secondes entre deux coups du même joueur
+	BodyDamageScale = 0.6, -- sauter sur le corps (pas la couronne) : 60 % des dégâts
+	-- Dégâts finaux = Damage x hauteur x PUISSANCE (niveau + rebirths) x combo x critique :
+	-- voir Shared/BossCombatConfig.lua.
+
+	AttackInterval = 10, -- secondes entre deux attaques (tornades, éclairs, tonnerre)
+	RageAttackInterval = 6,
+	RageAt = 0.5, -- rage sous 50 % de vie
 
 	PadBoost = 140, -- pads d'évènement autour du boss (~50 studs)
 	PadRadius = 15, -- distance des pads au centre du boss
@@ -65,6 +80,7 @@ local SETTINGS = {
 	RageColor = Color3.fromRGB(150, 60, 70), -- couleur quand il n'a presque plus de PV
 	CrownColor = Color3.fromRGB(255, 205, 50),
 	BarColor = Color3.fromRGB(240, 80, 80),
+	LightningColor = Color3.fromRGB(140, 200, 255),
 }
 
 ---------------------------------------------------------------------
@@ -275,39 +291,6 @@ local function buildBoss(ground: Vector3, lookAt: Vector3): Boss
 	return { Model = model, Body = body, Crown = crown, Fill = fill, HPLabel = hpLabel }
 end
 
--- Chiffre de dégâts qui s'envole au-dessus de la couronne.
-local function showDamage(position: Vector3, damage: number)
-	local anchor = Instance.new("Attachment")
-	anchor.WorldPosition = position
-	anchor.Parent = workspace.Terrain
-
-	local billboard = Instance.new("BillboardGui")
-	billboard.Size = UDim2.fromScale(8, 4)
-	billboard.AlwaysOnTop = true
-	billboard.LightInfluence = 0
-	billboard.StudsOffsetWorldSpace = Vector3.new(math.random(-4, 4), 4, 0)
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(255, 235, 120)
-	label.TextStrokeTransparency = 0
-	label.Text = "-" .. damage
-	label.Parent = billboard
-	billboard.Parent = anchor
-
-	TweenService:Create(billboard, TweenInfo.new(0.8), {
-		StudsOffsetWorldSpace = billboard.StudsOffsetWorldSpace + Vector3.new(0, 7, 0),
-	}):Play()
-	TweenService:Create(label, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-	}):Play()
-	Debris:AddItem(anchor, 0.9)
-end
-
 -- Nuage de fumée quand le boss disparaît.
 local function burst(position: Vector3, color: Color3)
 	local anchor = Instance.new("Attachment")
@@ -340,20 +323,31 @@ local function runBoss(): boolean
 		return false
 	end
 
-	local maxHP = SETTINGS.BaseHP + SETTINGS.HPPerPlayer * #Players:GetPlayers()
-	local hp = maxHP
-	local boss = buildBoss(zoneCenter + SETTINGS.Offset, zoneCenter)
+	local ground = zoneCenter + SETTINGS.Offset
+	local boss = buildBoss(ground, zoneCenter)
 	local crownTop = boss.Crown.Position.Y
+	local arenaTop = ground + Vector3.new(0, 1.2, 0)
 
-	local damageDone: { [Player]: number } = {}
+	local fight = BossCombat.Start({
+		Name = "le " .. SETTINGS.Name,
+		Title = "👑 " .. SETTINGS.Name,
+		Color = SETTINGS.CrownColor,
+		BarColor = SETTINGS.BarColor,
+		RageColor = SETTINGS.RageColor,
+		BaseHP = SETTINGS.BaseHP,
+		HPPerPlayer = SETTINGS.HPPerPlayer,
+		Lifetime = SETTINGS.Lifetime,
+		Center = arenaTop,
+	})
+
 	local lastHit: { [Player]: number } = {}
 	-- Point le plus haut atteint par chaque joueur depuis son dernier coup.
 	local peakY: { [Player]: number } = {}
 
 	local function refreshBar()
-		local ratio = math.clamp(hp / maxHP, 0, 1)
+		local ratio = math.clamp(fight.HP / fight.MaxHP, 0, 1)
 		boss.Fill.Size = UDim2.fromScale(ratio, 1)
-		boss.HPLabel.Text = string.format("%d / %d", math.max(0, math.ceil(hp)), maxHP)
+		boss.HPLabel.Text = string.format("%s / %s", BossCombat.FormatNumber(math.max(0, math.ceil(fight.HP))), BossCombat.FormatNumber(fight.MaxHP))
 		-- Le boss rougit de colère en perdant ses PV.
 		boss.Body.Color = SETTINGS.RageColor:Lerp(SETTINGS.BodyColor, ratio)
 	end
@@ -377,8 +371,9 @@ local function runBoss(): boolean
 		end
 	end)
 
-	local touched = boss.Crown.Touched:Connect(function(hit: BasePart)
-		if hp <= 0 then
+	-- Attaque par saut : couronne = 100 %, corps = SETTINGS.BodyDamageScale.
+	local function onTouched(hit: BasePart, part: BasePart, damageScale: number)
+		if not fight:IsAlive() then
 			return
 		end
 		local character = hit:FindFirstAncestorOfClass("Model")
@@ -391,78 +386,117 @@ local function runBoss(): boolean
 		if now - (lastHit[player] or 0) < SETTINGS.HitCooldown then
 			return
 		end
-		-- Il faut arriver PAR LE HAUT, et à portée réelle de la couronne.
-		local offset = root.Position - boss.Crown.Position
+		-- Il faut arriver PAR LE HAUT, et à portée réelle de la pièce.
+		local offset = root.Position - part.Position
 		if offset.Y < 0 or Vector3.new(offset.X, 0, offset.Z).Magnitude > SETTINGS.BodySize then
 			return
 		end
 		-- Hauteur de chute = point le plus haut récent - hauteur actuelle.
 		local drop = (peakY[player] or root.Position.Y) - root.Position.Y
 		if drop < SETTINGS.MinDrop then
-			return -- il marche sur la couronne, ce n'est pas un saut
+			return -- il marche dessus, ce n'est pas un saut
 		end
 		lastHit[player] = now
 		peakY[player] = nil
 
-		local bonus = math.min(SETTINGS.MaxHeightBonus, drop * SETTINGS.HeightBonusPerStud)
-		local damage = math.floor(SETTINGS.Damage * (1 + bonus))
-		hp -= damage
-		damageDone[player] = (damageDone[player] or 0) + damage
+		fight:Hit(player, drop, {
+			Damage = SETTINGS.Damage * damageScale,
+			HeightBonusPerStud = SETTINGS.HeightBonusPerStud,
+			MaxHeightBonus = SETTINGS.MaxHeightBonus,
+		}, Vector3.new(root.Position.X, crownTop + 2, root.Position.Z))
 		refreshBar()
-		showDamage(Vector3.new(root.Position.X, crownTop + 2, root.Position.Z), damage)
 
 		-- Flash blanc sur la couronne.
 		boss.Crown.Color = Color3.new(1, 1, 1)
 		TweenService:Create(boss.Crown, TweenInfo.new(0.25), { Color = SETTINGS.CrownColor }):Play()
-	end)
+		EventUtil.Remote:FireAllClients("BossFX", { Kind = "Hit", Position = part.Position, Color = SETTINGS.CrownColor })
+	end
 
-	-- On attend la mort du boss ou la fin du temps.
+	local connections = {
+		boss.Crown.Touched:Connect(function(hit: BasePart)
+			onTouched(hit, boss.Crown, 1)
+		end),
+		boss.Body.Touched:Connect(function(hit: BasePart)
+			onTouched(hit, boss.Body, SETTINGS.BodyDamageScale)
+		end),
+	}
+
+	-- Attaques du Roi des Nuages : tornades, éclairs, coup de tonnerre.
+	local attackDef = {
+		Color = SETTINGS.LightningColor,
+		WaveSpeed = 40,
+		WaveRadius = 90,
+		WaveWidth = 4,
+		WaveHeight = 3.5,
+		WaveKnock = Vector3.new(70, 60, 0),
+		MeteorDelay = 1.4,
+		MeteorRadius = 9,
+		MeteorExtra = 5,
+		RageMeteorExtra = 9,
+		MeteorKnock = Vector3.new(50, 80, 0),
+		PadRadius = SETTINGS.PadRadius,
+		ArenaRadius = SETTINGS.PadRadius + 9,
+	}
+	local skyPoint = ground + Vector3.new(0, SETTINGS.BodyHeight + 30, 0)
+	local attacks = {
+		{ Text = "🌪️ Le Roi des Nuages déchaîne ses tornades ! Fuyez-les !", Run = function()
+			fight:Tornadoes(arenaTop, SETTINGS.PadRadius + 9, Color3.fromRGB(200, 215, 240))
+		end },
+		{ Text = "⚡ Éclairs ! Sortez des cercles !", Run = function()
+			fight:Meteors(attackDef, arenaTop, skyPoint)
+		end },
+		{ Text = "🌩️ Coup de tonnerre : sautez par-dessus l'onde !", Run = function()
+			fight:Shockwave(attackDef, arenaTop)
+		end },
+	}
+
+	-- On attend la mort du boss ou la fin du temps, en attaquant de temps en temps.
 	local deadline = os.clock() + SETTINGS.Lifetime
-	while hp > 0 and os.clock() < deadline do
-		task.wait(0.2)
+	local nextAttack = os.clock() + 8
+	local attackIndex = 0
+	while fight:IsAlive() and os.clock() < deadline do
+		local now = os.clock()
+		if not fight.Raging and fight.HP <= fight.MaxHP * SETTINGS.RageAt then
+			fight:SetRage(true)
+			nextAttack = math.min(nextAttack, now + 1.5)
+			EventUtil.Announce(string.format("🔥 Le %s entre en RAGE ! Attaques plus rapides et deux fois plus fortes !", SETTINGS.Name), SETTINGS.RageColor, { Duration = 4, Chat = false })
+		end
+		if now >= nextAttack then
+			attackIndex += 1
+			local attack = attacks[(attackIndex - 1) % #attacks + 1]
+			EventUtil.Announce(attack.Text, if fight.Raging then SETTINGS.RageColor else SETTINGS.CrownColor, { Duration = 2.5, Chat = false })
+			fight:Spawn(attack.Run)
+			if fight.Raging and math.random() < BossCombatConfig.Rage.DoubleAttackChance then
+				fight:Spawn(attacks[math.random(1, #attacks)].Run)
+			end
+			nextAttack = now + (if fight.Raging then SETTINGS.RageAttackInterval else SETTINGS.AttackInterval)
+		end
+		task.wait(0.1)
 	end
 
 	heartbeat:Disconnect()
-	touched:Disconnect()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
 	EventUtil.StopTimer("Boss")
-	burst(boss.Body.Position, hp <= 0 and SETTINGS.CrownColor or SETTINGS.BodyColor)
+	local won = fight.HP <= 0
+	local result = fight:Finish(won, SETTINGS.ParticipantSeconds, SETTINGS.MVPMultiplier)
+	burst(boss.Body.Position, if won then SETTINGS.CrownColor else SETTINGS.BodyColor)
 	boss.Model:Destroy()
 
-	if hp > 0 then
+	if not won then
 		EventUtil.Announce(string.format("💨 Le %s s'est enfui... Il reviendra !", SETTINGS.Name), SETTINGS.BodyColor)
 		return false
 	end
 
-	-- Meilleur attaquant
-	local mvp: Player? = nil
-	local mvpDamage = 0
-	for player, damage in damageDone do
-		if player.Parent and damage > mvpDamage then
-			mvp, mvpDamage = player, damage
-		end
+	-- Pluie de pièces pour TOUS les joueurs, où qu'ils soient (plus longue si tué vite).
+	local rainDuration = SETTINGS.VictoryRainDuration
+	if result.FastKill then
+		rainDuration = math.floor(rainDuration * (1 + (result.FastKill.Multiplier - 1) * 0.5))
 	end
-
-	local message = string.format("💥 Le %s est vaincu ! Pluie de pièces pour tout le monde !", SETTINGS.Name)
-	if mvp then
-		message ..= string.format(" Meilleur attaquant : %s (%d dégâts)", mvp.DisplayName, mvpDamage)
-	end
-	EventUtil.Announce(message, SETTINGS.CrownColor, { Duration = 7 })
-
-	-- Prime pour ceux qui ont frappé le boss.
-	for player in damageDone do
-		if player.Parent then
-			local prime = EventUtil.IncomeFor(player, SETTINGS.ParticipantSeconds)
-			if player == mvp then
-				prime *= SETTINGS.MVPMultiplier
-			end
-			EventUtil.GiveBonus(player, prime)
-		end
-	end
-
-	-- Pluie de pièces pour TOUS les joueurs, où qu'ils soient.
-	EventUtil.StartTimer("BossRain", "💰 Butin du boss", SETTINGS.VictoryRainDuration)
+	EventUtil.StartTimer("BossRain", "💰 Butin du boss", rainDuration)
 	EventUtil.RainCoins({
-		Duration = SETTINGS.VictoryRainDuration,
+		Duration = rainDuration,
 		MapRate = 4,
 		PlayerRate = 3,
 		PlayerRadius = 35,
@@ -502,6 +536,7 @@ while true do
 			warn("[BossEvent] Erreur pendant le combat contre", id, ":", err)
 			EventUtil.StopTimer("Boss")
 			FantasyBoss.Cleanup()
+			BossCombat.Cleanup()
 			local leftover = workspace:FindFirstChild("CloudBoss")
 			if leftover then
 				leftover:Destroy()

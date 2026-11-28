@@ -8,6 +8,7 @@
 	  StatsHud       pièces animées, niveau + barre, taille %, boosts  (haut gauche)
 	  JumpPopup      "+X 💰" au centre après un saut + pièces volantes
 	  LevelUpScreen  "NIVEAU X ATTEINT !" plein écran + confettis
+	  XPBar          grande barre d'XP + niveau + rang de renaissance (bas centre, v3)
 	  ShopMenu       LA boutique : Ressorts / Vitesse / Aimant / Cosmétiques (bas gauche, touche B)
 	  EconomyBar     🎁 cadeau journalier + ♻️ rebirth               (à droite de la boutique)
 	  Minimap        radar avec hub, 4 zones et joueurs               (bas droite)
@@ -27,6 +28,7 @@ local LevelUpScreen = require(Components:WaitForChild("LevelUpScreen"))
 local ShopMenu = require(Components:WaitForChild("ShopMenu"))
 local Minimap = require(Components:WaitForChild("Minimap"))
 local EconomyBar = require(Components:WaitForChild("EconomyBar"))
+local XPBar = require(Components:WaitForChild("XPBar"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local StatsUpdated: RemoteEvent = Remotes:WaitForChild("StatsUpdated")
@@ -44,6 +46,7 @@ local levelUpScreen = LevelUpScreen.new()
 local shop = ShopMenu.new(screenGui)
 local minimap = Minimap.new(screenGui)
 local economyBar = EconomyBar.new(screenGui)
+local xpBar = XPBar.new(screenGui)
 
 ---------------------------------------------------------------------
 -- Branchements serveur → interface
@@ -57,6 +60,7 @@ StatsUpdated.OnClientEvent:Connect(function(stats)
 	shop:update(stats)
 	minimap:update(stats)
 	economyBar:update(stats)
+	xpBar:update(stats)
 end)
 
 JumpRewarded.OnClientEvent:Connect(function(amount: number, height: number, _streak: number?, streakMult: number?)

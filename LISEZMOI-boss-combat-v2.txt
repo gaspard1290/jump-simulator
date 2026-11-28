@@ -1,0 +1,36 @@
+COMBAT BOSS V2 — Jump Simulator
+================================
+Extraire ce zip à la racine du dossier du jeu (là où il y a default.project.json)
+et accepter de remplacer les fichiers. Rojo synchronise le reste, rien à ajouter
+dans default.project.json.
+
+Nouveaux fichiers
+  src/ReplicatedStorage/Shared/BossCombatConfig.lua   tous les réglages du combat
+  src/ServerScriptService/Events/BossCombat.lua       dégâts, attaques, rage, primes
+  src/StarterPlayerScripts/BossHUD.client.lua         barre de vie, chiffres, coup de grâce
+
+Fichiers modifiés
+  src/ServerScriptService/Events/FantasyBoss.lua      Dragon / Démon / Golem
+  src/ServerScriptService/Events/BossEvent.server.lua Roi des Nuages
+  src/ReplicatedStorage/Shared/Fantasy/FantasyBosses.lua
+
+Ce qui change
+  - Dégâts x puissance : (1 + 0,05 x (niveau-1)) x (1 + 0,308 x rebirths).
+    Niveau 30 + 10 rebirths = x10. Les PV du boss montent un peu avec la
+    puissance moyenne des joueurs (HPScaleWithPower) pour qu'il ne meure pas en 2 coups.
+  - Combos (+10 % par coup enchaîné, max x2), critiques x2 (plus de chance en
+    tombant de haut), super chute dès 45 studs (x1,5).
+  - Sauter sur la tête ou le corps du boss fait aussi des dégâts (60 %).
+  - Nouvelles attaques : CHARGE (couloir rouge puis ruée) et TORNADES qui
+    poursuivent et aspirent. Le Roi des Nuages se défend aussi : tornades,
+    éclairs, coup de tonnerre.
+  - Rage à 50 % : rouge, attaques plus rapides, 2x plus de dégâts, parfois
+    deux attaques en même temps.
+  - Les attaques retirent des PV aux joueurs (sans les tuer par défaut :
+    PlayerDamage.CanKill = true pour changer).
+  - Bonus de vitesse : boss tué en moins de 60 s = primes x3, 90 s = x2, 120 s = x1,5.
+  - Coup de grâce : annonce + bandeau + prime pour celui qui l'achève.
+  - HUD : barre de vie en haut de l'écran pour tout le monde, chrono, palier
+    du bonus, top 3 des attaquants, ta puissance.
+
+Pas encore testé dans Roblox Studio (syntaxe Luau vérifiée avec StyLua).

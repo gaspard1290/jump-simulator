@@ -41,6 +41,7 @@ end
 function EconomyBar.new(screenGui: ScreenGui)
 	local self = setmetatable({}, EconomyBar)
 	self.daily = nil
+	self.rebirths = 0
 	self.busy = false
 	self.rebirthArmedUntil = 0
 
@@ -89,11 +90,14 @@ function EconomyBar.new(screenGui: ScreenGui)
 			-- 1er clic : on explique et on attend une confirmation.
 			self.rebirthArmedUntil = now + 3
 			UIKit.setButtonText(self.rebirthButton, "Sûr ? Re-clique")
+			local nextTier = Config.GetRebirthTier(self.rebirths + 1)
 			self:_showToast(
 				string.format(
-					"Tu repars niveau 1 (pièces%s remises à zéro) mais gagnes x%s pour toujours",
+					"Tu repars niveau 1 (pièces%s remises à zéro), deviens %s %s et gagnes +%d %% de pièces pour toujours",
 					Config.Rebirth.KeepUpgrades and "" or " et boutique",
-					tostring(Config.Rebirth.MultiplierPerRebirth)
+					nextTier.Icon,
+					nextTier.Name,
+					math.floor(Config.Rebirth.CoinBonusPerRebirth * 100 + 0.5)
 				),
 				true
 			)
@@ -188,6 +192,7 @@ function EconomyBar:update(stats)
 	end
 
 	-- Rebirth
+	self.rebirths = stats.Rebirths or 0
 	self.rebirthButton.Visible = stats.CanRebirth == true
 end
 

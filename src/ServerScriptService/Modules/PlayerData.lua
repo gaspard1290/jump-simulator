@@ -239,13 +239,19 @@ function PlayerData.GetUpgradeLevel(player: Player, upgradeId: string): number
 	return data and data.Upgrades[upgradeId] or 0
 end
 
--- Multiplicateur de gains total du joueur (niveau × rebirths).
+-- Multiplicateur de gains total du joueur (niveau × rebirths × monde).
+-- "WorldCoinMultiplier" est posé par le serveur (SkyWorld.server.lua)
+-- quand le joueur est dans le Royaume Céleste : x2 sur tout.
 function PlayerData.GetCoinMultiplier(player: Player): number
 	local data = cache[player]
 	if not data then
 		return 1
 	end
-	return Config.GetCoinMultiplier(Config.GetLevelFromXP(data.XP), data.Rebirths)
+	local worldMultiplier = player:GetAttribute("WorldCoinMultiplier")
+	if typeof(worldMultiplier) ~= "number" or worldMultiplier <= 0 then
+		worldMultiplier = 1
+	end
+	return Config.GetCoinMultiplier(Config.GetLevelFromXP(data.XP), data.Rebirths) * worldMultiplier
 end
 
 -- Ajoute des pièces gagnées en jouant (comptent aussi comme XP).
@@ -474,7 +480,7 @@ function PlayerData.GetSnapshot(player: Player)
 		Scale = Config.GetScaleForLevel(level),
 		Rebirths = data.Rebirths,
 		RebirthMultiplier = Config.GetRebirthMultiplier(data.Rebirths),
-		CoinMultiplier = Config.GetCoinMultiplier(level, data.Rebirths),
+		CoinMultiplier = PlayerData.GetCoinMultiplier(player), -- inclut le x2 du Royaume Céleste
 		CanRebirth = level >= Config.Rebirth.RequiredLevel,
 		Shop = shop,
 		-- Cadeau de connexion (≠ data.Daily, qui contient les défis du jour)
