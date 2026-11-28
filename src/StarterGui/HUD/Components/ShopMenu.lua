@@ -137,6 +137,7 @@ local function buildTabs()
 			Name = aura.Name,
 			Cost = aura.Cost or 0,
 			RequiredLevel = aura.RequiredLevel,
+			BossDrop = aura.BossDrop,
 			Description = aura.Description,
 			Colors = aura.Colors,
 		})
@@ -144,7 +145,7 @@ local function buildTabs()
 	table.insert(tabs, {
 		Id = "Auras",
 		Title = "🌟 Auras",
-		Subtitle = "Vues par tous les joueurs. Gratuites en montant de niveau, ou à acheter",
+		Subtitle = "Vues par tous les joueurs. En montant de niveau, à acheter, ou en battant un boss",
 		Items = auras,
 	})
 	return tabs
@@ -485,6 +486,9 @@ function ShopMenu:_cardState(item)
 		end
 		if item.RequiredLevel then
 			return "🔒 Niveau " .. item.RequiredLevel, Color3.fromRGB(70, 72, 90), true
+		end
+		if item.BossDrop then
+			return "🔒 Boss " .. item.BossDrop, Color3.fromRGB(70, 72, 90), true
 		end
 		return price, coins >= item.Cost and C.Green or C.Grey, false
 	end

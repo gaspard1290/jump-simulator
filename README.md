@@ -27,6 +27,22 @@ Les 30 niveaux, les prix et toutes les courbes sont expliqués dans
 [`ECONOMY_DESIGN.md`](ECONOMY_DESIGN.md). Tous les chiffres se règlent
 dans `src/ReplicatedStorage/Shared/Config.lua`.
 
+## Boss, auras et animations fantasy (Blender)
+
+- **3 boss animés** en plus du Roi des Nuages : Ignarok le dragon (Volcan),
+  Malgrath le démon (Cosmos), Runark le golem (Prairie). Ils attaquent
+  (onde de choc à sauter, projectiles à esquiver), entrent en rage sous
+  50 % de vie et offrent une aura exclusive à ceux qui les frappent.
+- **6 auras fantasy** en plusieurs couches : Flammes infernales, Givre
+  éternel, Tempête de foudre, Ombres de l'abîme, Cercle arcanique, Ailes
+  de séraphin.
+- **6 animations du personnage** : respiration, détente, salto, réception,
+  atterrissage de super-héros, vrille de level up.
+
+Tout est modélisé et animé par les scripts de `blender/fantasy/`, et marche
+sans rien importer (formes de secours en Parts). Pour mettre les vrais
+modèles, suis [`blender/fantasy/README.md`](blender/fantasy/README.md).
+
 ## La map
 
 Générée par code au lancement (`MapBuilder.server.lua`), donc identique à

@@ -501,6 +501,137 @@ Config.Auras = {
 		Spin = 120,
 		Light = 9,
 	},
+
+	-----------------------------------------------------------------
+	-- AURAS FANTASY (modélisées dans Blender : blender/fantasy/auras_fantasy.py)
+	-----------------------------------------------------------------
+	-- Chaque aura a plusieurs couches (Layers), une MeshPart par couche.
+	-- La taille et la position de chaque couche sont générées par Blender
+	-- (Shared/Fantasy/AuraShapes) : ici on ne règle que le style.
+	--   Name         : nom de la couche = nom de la MeshPart du .fbx
+	--   Color        : couleur ; Material : "Neon" par défaut
+	--   Transparency : 0 = opaque
+	--   Spin         : rotation en degrés / seconde (négatif = sens inverse)
+	--   Bob          : oscillation verticale (studs)
+	--   Tilt         : inclinaison en degrés
+	--   Flicker      : scintillement d'éclair (0 à 1)
+	--   Pulse        : la transparence respire (0 à 1)
+	--   Flap         : battement d'aile en degrés
+	-- BossDrop : l'aura est offerte à ceux qui frappent ce boss quand il
+	-- est vaincu (voir Shared/Fantasy/FantasyBosses). Cost : en boutique.
+	-- Tant que les .fbx ne sont pas importés dans Studio, chaque couche
+	-- est remplacée par une forme de secours en Parts.
+	{
+		Id = "AuraInferno",
+		Name = "Flammes infernales",
+		Icon = "🔥",
+		Description = "Butin du dragon Ignarok",
+		BossDrop = "Ignarok",
+		Texture = "Fire",
+		Colors = { Color3.fromRGB(255, 235, 140), Color3.fromRGB(255, 120, 25), Color3.fromRGB(170, 20, 10) },
+		Rate = 45,
+		Size = 1.2,
+		Rise = 7,
+		Light = 16,
+		Smoke = Color3.fromRGB(60, 30, 25),
+		Layers = {
+			{ Name = "AuraInferno_Flames", Color = Color3.fromRGB(255, 120, 25), Transparency = 0.15, Spin = 70, Pulse = 0.25 },
+			{ Name = "AuraInferno_Core", Color = Color3.fromRGB(255, 225, 110), Transparency = 0.1, Spin = -110 },
+			{ Name = "AuraInferno_Embers", Color = Color3.fromRGB(255, 70, 20), Spin = 35, Bob = 0.3 },
+		},
+	},
+	{
+		Id = "AuraAbyss",
+		Name = "Ombres de l'abîme",
+		Icon = "🕳️",
+		Description = "Butin du démon Malgrath",
+		BossDrop = "Malgrath",
+		Texture = "Smoke",
+		Colors = { Color3.fromRGB(120, 50, 190), Color3.fromRGB(20, 8, 34) },
+		Rate = 26,
+		Size = 1.7,
+		Rise = 2,
+		Light = 8,
+		Layers = {
+			{ Name = "AuraAbyss_Tendrils", Material = "SmoothPlastic", Color = Color3.fromRGB(38, 22, 58), Spin = 22 },
+			{ Name = "AuraAbyss_Thorns", Material = "SmoothPlastic", Color = Color3.fromRGB(20, 12, 30), Spin = -65, Bob = 0.25, Tilt = Vector3.new(8, 0, 0) },
+			{ Name = "AuraAbyss_Eyes", Color = Color3.fromRGB(190, 70, 255), Spin = 48, Bob = 0.35, Pulse = 0.5 },
+		},
+	},
+	{
+		Id = "AuraArcane",
+		Name = "Cercle arcanique",
+		Icon = "🔮",
+		Description = "Butin du golem Runark",
+		BossDrop = "Runark",
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 120, 255), Color3.fromRGB(90, 200, 255) },
+		Rate = 34,
+		Size = 0.6,
+		Rise = 3,
+		Spin = 140,
+		Light = 14,
+		Layers = {
+			{ Name = "AuraArcane_Circle", Color = Color3.fromRGB(190, 120, 255), Transparency = 0.1, Spin = 28 },
+			{ Name = "AuraArcane_Orbit", Color = Color3.fromRGB(120, 200, 255), Spin = -80, Bob = 0.3, Tilt = Vector3.new(14, 0, 8) },
+			{ Name = "AuraArcane_Sigil", Color = Color3.fromRGB(255, 215, 130), Spin = 120, Bob = 0.2 },
+		},
+	},
+	{
+		Id = "AuraGlacier",
+		Name = "Givre éternel",
+		Icon = "🧊",
+		Description = "Aura fantasy de boutique",
+		Cost = 250_000,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 225, 255), Color3.fromRGB(70, 140, 255) },
+		Rate = 34,
+		Size = 0.7,
+		Rise = -1.5,
+		Light = 12,
+		Layers = {
+			{ Name = "AuraGlacier_Shards", Material = "Glass", Color = Color3.fromRGB(150, 225, 255), Transparency = 0.25, Spin = 55, Bob = 0.4 },
+			{ Name = "AuraGlacier_Snowflake", Color = Color3.fromRGB(215, 245, 255), Transparency = 0.1, Spin = -24 },
+			{ Name = "AuraGlacier_Crown", Material = "Glass", Color = Color3.fromRGB(190, 240, 255), Transparency = 0.15, Spin = 40, Bob = 0.15 },
+		},
+	},
+	{
+		Id = "AuraTempest",
+		Name = "Tempête de foudre",
+		Icon = "🌩️",
+		Description = "Aura fantasy de boutique",
+		Cost = 600_000,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 190), Color3.fromRGB(150, 215, 255) },
+		Rate = 70,
+		Size = 0.6,
+		Rise = 9,
+		Light = 16,
+		Smoke = Color3.fromRGB(60, 70, 100),
+		Layers = {
+			{ Name = "AuraTempest_Cage", Color = Color3.fromRGB(150, 215, 255), Spin = 200, Flicker = 0.85 },
+			{ Name = "AuraTempest_Ring", Color = Color3.fromRGB(255, 250, 170), Spin = -260, Flicker = 0.6, Tilt = Vector3.new(10, 0, 6) },
+			{ Name = "AuraTempest_Orbs", Color = Color3.fromRGB(235, 245, 255), Spin = 150, Bob = 0.5 },
+		},
+	},
+	{
+		Id = "AuraSeraph",
+		Name = "Ailes de séraphin",
+		Icon = "🪽",
+		Description = "Aura fantasy de boutique",
+		Cost = 1_500_000,
+		Texture = "Sparkle",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 235, 160) },
+		Rate = 24,
+		Size = 0.55,
+		Rise = 1.5,
+		Light = 16,
+		Layers = {
+			{ Name = "AuraSeraph_WingL", Color = Color3.fromRGB(255, 240, 190), Transparency = 0.1, Flap = 14, Bob = 0.12 },
+			{ Name = "AuraSeraph_WingR", Color = Color3.fromRGB(255, 240, 190), Transparency = 0.1, Flap = 14, Bob = 0.12 },
+			{ Name = "AuraSeraph_Halo", Color = Color3.fromRGB(255, 225, 120), Spin = 50, Bob = 0.15, Tilt = Vector3.new(8, 0, 0) },
+		},
+	},
 }
 
 ---------------------------------------------------------------------

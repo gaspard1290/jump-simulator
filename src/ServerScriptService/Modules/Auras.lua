@@ -28,6 +28,18 @@
 	Les pièces de la forme sont soudées avec des Weld (tag "AuraSpin") :
 	AuraSpin.client.lua les fait tourner / flotter en local, c'est fluide
 	et ça ne coûte rien au serveur.
+
+	Auras fantasy (champ Layers dans Config.Auras) : plusieurs couches
+	superposées (flammes + coeur + braises...), chacune avec sa couleur,
+	son matériau et sa vitesse. Leur géométrie (taille, centre, forme de
+	secours) vient de Shared/Fantasy/AuraShapes, généré par
+	blender/fantasy/auras_fantasy.py. Les meshes se rangent aussi dans
+	ReplicatedStorage.AuraMeshes : on peut y déposer directement le Model
+	importé (AuraInferno, AuraGlacier...), les couches sont retrouvées par
+	leur nom à l'intérieur.
+
+	Auras de boss (champ BossDrop) : offertes en battant le boss
+	(Events/FantasyBoss.lua les ajoute à data.OwnedAuras).
 ]]
 
 local AssetService = game:GetService("AssetService")
@@ -35,6 +47,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local AuraShapes = require(ReplicatedStorage.Shared.Fantasy.AuraShapes)
+local RigPlayer = require(ReplicatedStorage.Shared.Fantasy.RigPlayer)
 local PlayerData = require(script.Parent.PlayerData)
 
 local Auras = {}
@@ -66,7 +80,7 @@ end
 
 -- Vrai si le joueur peut porter cette aura.
 function Auras.IsUnlocked(data, aura): boolean
-	if aura.Cost then
+	if aura.Cost or aura.BossDrop then
 		return data.OwnedAuras[aura.Id] == true
 	end
 	return (data.MaxLevel or 1) >= (aura.RequiredLevel or 1)
@@ -79,7 +93,7 @@ end
 local function autoEquip(data)
 	local best = nil
 	for _, aura in Config.Auras do
-		if not aura.Cost and Auras.IsUnlocked(data, aura) then
+		if not aura.Cost and not aura.BossDrop and Auras.IsUnlocked(data, aura) then
 			if not best or aura.RequiredLevel > best.RequiredLevel then
 				best = aura
 			end
@@ -90,7 +104,7 @@ local function autoEquip(data)
 	end
 	data.AuraAutoLevel = best.RequiredLevel
 	local current = Config.GetAura(data.EquippedAura)
-	if current == nil or not current.Cost then
+	if current == nil or not (current.Cost or current.BossDrop) then
 		data.EquippedAura = best.Id
 	end
 	return best
@@ -113,7 +127,8 @@ end
 -- on accepte les deux.
 local function findImportedMesh(mesh): MeshPart?
 	local folder = ReplicatedStorage:FindFirstChild(MESH_FOLDER)
-	local found = folder and folder:FindFirstChild(mesh.Name)
+	-- Cherche aussi à l'intérieur des Models importés (une couche d'aura fantasy).
+	local found = folder and folder:FindFirstChild(mesh.Name, true)
 	if not found then
 		return nil
 	end
@@ -126,7 +141,10 @@ end
 -- Règle une pièce de la forme : néon, sans collision ni masse.
 local function styleShapePart(p: BasePart, mesh)
 	p.Name = "AuraShape"
-	p.Material = Enum.Material.Neon
+	local ok, mat = pcall(function()
+		return (Enum.Material :: any)[mesh.Material or "Neon"]
+	end)
+	p.Material = if ok and mat then mat else Enum.Material.Neon
 	p.Color = mesh.Color or Color3.new(1, 1, 1)
 	p.Transparency = mesh.Transparency or 0
 	p.CanCollide = false
@@ -152,8 +170,21 @@ local function attach(root: BasePart, holder: BasePart, p: BasePart, pivot: CFra
 	weld:SetAttribute("Local", localCF)
 	weld:SetAttribute("Spin", mesh.Spin or 0)
 	weld:SetAttribute("Bob", (mesh.Bob or 0) * s)
+	-- Options des auras fantasy (lues par AuraSpin.client.lua)
+	if mesh.Flap then
+		weld:SetAttribute("Flap", mesh.Flap) -- battement d'aile (degrés)
+		weld:SetAttribute("Hinge", (mesh.Hinge or Vector3.zero) * s) -- charnière, depuis le centre de la couche
+	end
+	if mesh.Flicker then
+		weld:SetAttribute("Flicker", mesh.Flicker) -- scintillement (0 à 1)
+		weld:SetAttribute("BaseTransparency", mesh.Transparency or 0)
+	end
+	if mesh.Pulse then
+		weld:SetAttribute("Pulse", mesh.Pulse) -- respiration de la transparence (0 à 1)
+		weld:SetAttribute("BaseTransparency", mesh.Transparency or 0)
+	end
 	weld.Parent = p
-	if (mesh.Spin or 0) ~= 0 or (mesh.Bob or 0) ~= 0 then
+	if (mesh.Spin or 0) ~= 0 or (mesh.Bob or 0) ~= 0 or mesh.Flap or mesh.Flicker or mesh.Pulse then
 		CollectionService:AddTag(weld, SPIN_TAG)
 	end
 end
@@ -193,7 +224,7 @@ end
 -- (Mesh.Size), construites avec des Parts néon.
 local FALLBACKS = {
 	-- Anneau plat au-dessus de la tête + 8 rayons
-	Halo = function(size: Vector3, _s: number, add)
+	Halo = function(size: Vector3, s: number, add)
 		local r = size.X / 2 * 0.66
 		local t = math.max(size.Y, 0.08 * s)
 		ring(r, 20, t, function()
@@ -274,7 +305,18 @@ local function buildMesh(root: BasePart, holder: BasePart, s: number, mesh)
 		return
 	end
 
-	-- 3) Forme de secours en Parts
+	-- 3) Forme de secours générée par Blender (auras fantasy)
+	if mesh.Proxies then
+		for _, row in mesh.Proxies do
+			local p, pos, rot = RigPlayer.ProxyPart(row, 2, s)
+			p.Anchored = false
+			styleShapePart(p, mesh)
+			attach(root, holder, p, pivot, CFrame.new(pos * s) * rot, mesh, s)
+		end
+		return
+	end
+
+	-- 3 bis) Forme de secours en Parts (auras Halo, Tore, Spirale, Anneau)
 	local fallback = FALLBACKS[mesh.Fallback or ""]
 	if not fallback then
 		return
@@ -372,6 +414,24 @@ local function build(character: Model, aura)
 	if aura.Mesh then
 		buildMesh(root, holder, s, aura.Mesh)
 	end
+
+	-- Auras fantasy : plusieurs couches. La géométrie vient d'AuraShapes
+	-- (généré par Blender), le style (couleur, vitesse...) de Config.
+	if aura.Layers then
+		for _, layer in aura.Layers do
+			local shape = AuraShapes[layer.Name]
+			if shape then
+				local mesh = table.clone(layer)
+				mesh.Size = layer.Size or shape.Size
+				mesh.Offset = shape.Center + (layer.Offset or Vector3.zero)
+				mesh.Hinge = shape.Hinge
+				mesh.Proxies = shape.Proxies
+				buildMesh(root, holder, s, mesh)
+			else
+				warn("[Auras] Couche inconnue dans AuraShapes :", layer.Name)
+			end
+		end
+	end
 end
 
 -- (Re)pose l'aura équipée sur le personnage actuel.
@@ -406,6 +466,9 @@ function Auras.Use(player: Player, aura): (boolean, string)
 	end
 
 	if not Auras.IsUnlocked(data, aura) then
+		if aura.BossDrop then
+			return false, "Bats le boss " .. aura.BossDrop .. " pour débloquer " .. aura.Name
+		end
 		if not aura.Cost then
 			return false, "Atteins le niveau " .. aura.RequiredLevel .. " pour débloquer " .. aura.Name
 		end

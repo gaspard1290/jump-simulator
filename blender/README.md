@@ -1,5 +1,7 @@
 # Auras 3D (Blender → Roblox)
 
+> Les auras fantasy, les boss et les animations sont dans [`fantasy/`](fantasy/README.md).
+
 Ces scripts Python génèrent les formes 3D des 4 auras de fin de partie.
 Elles s'ajoutent aux particules de l'aura et tournent autour du perso.
 

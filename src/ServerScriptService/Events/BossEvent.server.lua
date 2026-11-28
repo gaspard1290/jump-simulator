@@ -2,6 +2,8 @@
 	BossEvent.server.lua  (Script serveur)
 
 	LE ROI DES NUAGES — boss coopératif, toutes les 5 minutes.
+	Il alterne avec les boss fantasy (dragon, démon, golem) : voir ROTATION
+	en bas de ce script et Events/FantasyBoss.lua.
 
 	Un nuage d'orage géant apparaît à côté de la zone Nuages, sur sa
 	propre petite arène. Tous les joueurs (même niveau 1) peuvent
@@ -476,19 +478,37 @@ end
 
 EventUtil.WaitForMap()
 
+-- Ordre des boss. "Cloud" = le Roi des Nuages de ce script ; les autres sont
+-- les boss fantasy (Events/FantasyBoss.lua, réglages dans Shared/Fantasy/FantasyBosses).
+-- Retire un nom de la liste pour ne plus le voir, ou répète-le pour le voir plus souvent.
+local ROTATION = { "Cloud", "Dragon", "Demon", "Golem" }
+
+local FantasyBoss = require(script.Parent.FantasyBoss)
+
 local nextSpawn = os.clock() + SETTINGS.Interval
+local turn = 0
 while true do
 	task.wait(math.max(1, nextSpawn - os.clock()))
-	nextSpawn = os.clock() + SETTINGS.Interval
 	if #Players:GetPlayers() > 0 then
-		local ok, err = pcall(runBoss)
+		turn += 1
+		local id = ROTATION[(turn - 1) % #ROTATION + 1]
+		local ok, err = pcall(function()
+			if id == "Cloud" then
+				return runBoss()
+			end
+			return FantasyBoss.Run(id)
+		end)
 		if not ok then
-			warn("[BossEvent] Erreur pendant le combat :", err)
+			warn("[BossEvent] Erreur pendant le combat contre", id, ":", err)
 			EventUtil.StopTimer("Boss")
+			FantasyBoss.Cleanup()
 			local leftover = workspace:FindFirstChild("CloudBoss")
 			if leftover then
 				leftover:Destroy()
 			end
 		end
 	end
+	-- Le prochain boss arrive SETTINGS.Interval secondes après le début de
+	-- celui-ci, mais jamais moins d'une minute après sa fin.
+	nextSpawn = math.max(nextSpawn + SETTINGS.Interval, os.clock() + 60)
 end
